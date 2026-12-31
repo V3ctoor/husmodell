@@ -942,4 +942,22 @@ export function createHouseNumber45Texture() {
   }, { repeatX: 1, repeatY: 1, isColor: true });
 }
 
+// 31. Corrugated Black Metal Roof Sheet Texture (Garage & Carport TRP-20 profile)
+export function createCorrugatedRoofTexture() {
+  return makeDataTexture(256, 256, (data, w, h) => {
+    const rand = mulberry32(811);
+    for (let y = 0; y < h; y++) {
+      // Ribs running along X (down the East/West roof slopes) -> periodic wave along Y (Z axis on roof!)
+      const rib = Math.sin((y / h) * Math.PI * 2 * 18);
+      const highlight = rib > 0.35 ? 14 : rib < -0.35 ? -10 : 0;
+      for (let x = 0; x < w; x++) {
+        const n = (rand() - 0.5) * 5;
+        const c = clampByte(34 + highlight + n);
+        const i = (y * w + x) * 4;
+        data[i] = c; data[i + 1] = clampByte(c + 2); data[i + 2] = clampByte(c + 5); data[i + 3] = 255;
+      }
+    }
+  }, { repeatX: 1.0, repeatY: 2.2, isColor: true });
+}
+
 

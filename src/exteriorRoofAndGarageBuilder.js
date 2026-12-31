@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   createYellowSidingTexture,
   createConcreteRoofTileTexture,
+  createCorrugatedRoofTexture,
   createSolarPanelTexture,
   createConcretePaverTexture,
   createHouseNumber45Texture,
@@ -109,6 +110,7 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
   // ==================== MATERIALS ====================
   const sidingTex = createYellowSidingTexture();
   const roofTileTex = createConcreteRoofTileTexture();
+  const corrugatedTex = createCorrugatedRoofTexture();
   const solarTex = createSolarPanelTexture();
   const paverTex = createConcretePaverTexture();
   const num45Tex = createHouseNumber45Texture();
@@ -118,7 +120,7 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
   const mats = {
     yellowSiding: new THREE.MeshStandardMaterial({ name: 'Swedish_YellowSiding', map: sidingTex, roughness: 0.78 }),
     roofTile: new THREE.MeshStandardMaterial({ name: 'Black_ConcreteRoofTiles', map: roofTileTex, roughness: 0.55, metalness: 0.08 }),
-    corrugatedRoof: new THREE.MeshStandardMaterial({ name: 'Garage_BlackMetalRoof', color: 0x23262b, roughness: 0.45, metalness: 0.35 }),
+    corrugatedRoof: new THREE.MeshStandardMaterial({ name: 'Garage_BlackMetalRoof', map: corrugatedTex, roughness: 0.42, metalness: 0.32 }),
     solarPanel: new THREE.MeshStandardMaterial({ name: 'Solar_MonocrystallinePanel', map: solarTex, roughness: 0.16, metalness: 0.42 }),
     whiteTrim: new THREE.MeshStandardMaterial({ name: 'Exterior_WhiteTrim', color: 0xf4f4f0, roughness: 0.48 }),
     concretePlinth: new THREE.MeshStandardMaterial({ name: 'Foundation_ConcretePlinth', color: 0x9fa19c, roughness: 0.9 }),
@@ -705,30 +707,132 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
     opener.position.set(-2.05, 2.22, -11.10);
     garageRoofGroup.add(opener);
 
-    // --- GARAGE + UTILITY CORRIDOR + CARPORT CORRUGATED BLACK ROOF (seals cleanly over Utility & Garage!) ---
+    // --- GARAGE + UTILITY CORRIDOR PITCHED GABLE ROOF (cal_garage_side.jpg, cal_garage_door.jpg, gh_1.jpg!) ---
+    // Interior white flat garage ceiling liner sealing NW corner (zero sky sliver inside Garage!)
     const garCeil = makeMesh(new THREE.BoxGeometry(gW + wT, 0.06, gD + wT), mats.wallOffWhite, 'Garage_InteriorCeiling');
     garCeil.position.set((xW + xE) / 2, gH + 0.03, (zN + zS) / 2);
     garCeil.castShadow = false;
     garageRoofGroup.add(garCeil);
 
-    // Low-pitched corrugated black metal roof completely covering Utility Corridor + Garage + Carport (X: -9.00..+1.55, Z: -13.62..-7.98)!
-    const garRoof = makeMesh(new THREE.BoxGeometry(10.55, 0.16, 5.65), mats.corrugatedRoof, 'Garage_CorrugatedMetalRoof');
-    garRoof.position.set(-3.72, 2.80, -10.80);
-    garRoof.rotation.z = -0.028;
-    garageRoofGroup.add(garRoof);
+    // Authentic low-pitched symmetric corrugated-metal gable roof over Garage & Utility Corridor (ridge runs N-S!)
+    const garHalfSpan = (xE - xW) / 2;   // 3.505 m
+    const garRidgeX = (xW + xE) / 2;     // -2.495 m
+    const garEaveY = 2.52;               // clears Garage ceiling (2.48) & Utility ceiling (2.50)
+    const garRidgeY = 3.38;              // 13.8-deg Swedish garage gable pitch (tucks cleanly under Main House roof!)
+    const garRise = garRidgeY - garEaveY; // 0.86 m
+    const garPitch = Math.atan2(garRise, garHalfSpan);
+    const garOverhangX = 0.42;
+    const garSlopeRun = garHalfSpan + garOverhangX; // 3.925 m
+    const garSlopeLen = garSlopeRun / Math.cos(garPitch);
+    const garRoofZ0 = zN - 0.34;         // -13.54 (North gable overhang past zN = -13.20)
+    const garRoofZ1 = NORTH.zKitN;       // -8.00 (seals cleanly over the Sunroom red-brick North wall top!)
+    const garRoofLen = garRoofZ1 - garRoofZ0; // 5.38 m
+    const garRoofZMid = (garRoofZ0 + garRoofZ1) / 2;
+    const grT = 0.12;
 
-    // Crisp white fascia boards framing the Garage & Carport roofline
-    const fasN = makeMesh(new THREE.BoxGeometry(10.58, 0.24, 0.05), mats.whiteTrim, 'Garage_FasciaN');
-    fasN.position.set(-3.72, 2.76, -13.62);
-    fasN.rotation.z = -0.028;
-    garageRoofGroup.add(fasN);
-    const fasE = makeMesh(new THREE.BoxGeometry(0.05, 0.22, 5.66), mats.whiteTrim, 'Garage_FasciaE');
-    fasE.position.set(1.55, 2.62, -10.80);
-    garageRoofGroup.add(fasE);
-    const garGutter = makeMesh(new THREE.CylinderGeometry(0.055, 0.055, 5.68, 10), mats.blackGutter, 'Garage_EastGutter');
-    garGutter.rotation.x = Math.PI / 2;
-    garGutter.position.set(1.61, 2.56, -10.80);
-    garageRoofGroup.add(garGutter);
+    // North Yellow-Siding Gable Triangle on Garage North Wall (Z = -13.20, matching cal_garage_side.jpg!)
+    const gTriShape = new THREE.Shape();
+    gTriShape.moveTo(xW - wT, gH - 0.02);
+    gTriShape.lineTo(xE + wT, gH - 0.02);
+    gTriShape.lineTo(garRidgeX, garRidgeY);
+    gTriShape.closePath();
+    const gTriGeo = new THREE.ExtrudeGeometry(gTriShape, { depth: 0.16, bevelEnabled: false });
+    const gTriUv = gTriGeo.attributes.uv;
+    for (let i = 0; i < gTriUv.count; i++) gTriUv.setXY(i, gTriUv.getX(i) * 0.35, gTriUv.getY(i) * 0.35);
+    gTriUv.needsUpdate = true;
+    const gTriMesh = makeMesh(gTriGeo, mats.yellowSiding, 'Garage_NorthGableTri');
+    gTriMesh.position.z = zN - wT / 2 - 0.01;
+    garageRoofGroup.add(gTriMesh);
+
+    // East & West Corrugated Black Metal Gable Roof Slopes
+    [-1, 1].forEach((side, i) => {
+      const slope = makeMesh(new THREE.BoxGeometry(garSlopeLen, grT, garRoofLen), mats.corrugatedRoof, `Garage_GableSlope_${i}`);
+      slope.position.set(
+        garRidgeX + side * (garSlopeRun / 2) + side * Math.sin(garPitch) * (grT / 2),
+        garRidgeY - (garSlopeRun / 2) * Math.tan(garPitch) + Math.cos(garPitch) * (grT / 2),
+        garRoofZMid
+      );
+      slope.rotation.z = -side * garPitch;
+      garageRoofGroup.add(slope);
+
+      // Crisp white bargeboards (vindskivor) along North gable overhang (cal_garage_side.jpg!)
+      const barge = makeMesh(new THREE.BoxGeometry(garSlopeLen + 0.08, 0.22, 0.05), mats.whiteTrim, `Garage_NorthBarge_${i}`);
+      barge.position.set(
+        garRidgeX + side * (garSlopeRun / 2),
+        garRidgeY - (garSlopeRun / 2) * Math.tan(garPitch) + 0.02,
+        garRoofZ0
+      );
+      barge.rotation.z = -side * garPitch;
+      garageRoofGroup.add(barge);
+
+      // White eave fascia + Black eave gutter along East & West garage eaves (cal_garage_door.jpg & gh_1.jpg!)
+      const eaveX = garRidgeX + side * garSlopeRun;
+      const eaveH = garRidgeY - garSlopeRun * Math.tan(garPitch);
+      const fascia = makeMesh(new THREE.BoxGeometry(0.05, 0.16, garRoofLen), mats.whiteTrim, `Garage_EaveFascia_${i}`);
+      fascia.position.set(eaveX, eaveH - 0.03, garRoofZMid);
+      garageRoofGroup.add(fascia);
+
+      const gutter = makeMesh(new THREE.CylinderGeometry(0.052, 0.052, garRoofLen + 0.08, 10), mats.blackGutter, `Garage_EaveGutter_${i}`);
+      gutter.rotation.x = Math.PI / 2;
+      gutter.position.set(eaveX + side * 0.06, eaveH - 0.04, garRoofZMid);
+      garageRoofGroup.add(gutter);
+    });
+
+    // Black metal ridge cap along Garage North-South ridge
+    const garRidgeCap = makeMesh(new THREE.BoxGeometry(0.24, 0.08, garRoofLen + 0.06), mats.blackGutter, 'Garage_RidgeCap');
+    garRidgeCap.position.set(garRidgeX, garRidgeY + 0.08, garRoofZMid);
+    garageRoofGroup.add(garRidgeCap);
+
+    // NE corner black downspout from Garage East gutter down beside EV charger (cal_garage_door.jpg!)
+    const dsNE = makeMesh(new THREE.CylinderGeometry(0.036, 0.036, 2.38, 10), mats.blackGutter, 'Garage_Downspout_NE');
+    dsNE.position.set(xE + wT / 2 + 0.06, 1.19, zN - wT / 2 + 0.04);
+    garageGroup.add(dsNE);
+
+    // --- SEPARATE LOWER COVERED FIREWOOD CARPORT LEAN-TO ROOF (tucked cleanly under Garage West eave, gh_1.jpg!) ---
+    const cpX0 = EXTERIOR.xCarportW - 0.16; // -8.96 (16 cm overhang past West carport post)
+    const cpX1 = xW;                         // -6.00 (meets Garage West wall cleanly beneath upper eave!)
+    const cpZ0 = EXTERIOR.zCarportN - 0.18;  // -11.48
+    const cpZ1 = NORTH.zKitN;                // -8.00 (meets Sunroom Red Brick North wall!)
+    const cpW = cpX1 - cpX0;                 // 2.96 m
+    const cpD = cpZ1 - cpZ0;                 // 3.48 m
+    const cpSlope = 0.045;                   // gentle westward slope (Y ~ 2.40 at wall -> 2.27 at outer post!)
+
+    const cpRoof = makeMesh(new THREE.BoxGeometry(cpW, 0.10, cpD), mats.corrugatedRoof, 'Carport_LeanTo_Roof');
+    cpRoof.position.set((cpX0 + cpX1) / 2, 2.34, (cpZ0 + cpZ1) / 2);
+    cpRoof.rotation.z = cpSlope;
+    garageRoofGroup.add(cpRoof);
+
+    // White carport ceiling soffit underside + crisp white North & West fascia boards (gh_1.jpg & cal_carport_gh.jpg!)
+    const cpSoffit = makeMesh(new THREE.BoxGeometry(cpW - 0.04, 0.025, cpD - 0.04), mats.whiteTrim, 'Carport_WhiteSoffit');
+    cpSoffit.position.set((cpX0 + cpX1) / 2, 2.28, (cpZ0 + cpZ1) / 2);
+    cpSoffit.rotation.z = cpSlope;
+    garageRoofGroup.add(cpSoffit);
+
+    const cpFasN = makeMesh(new THREE.BoxGeometry(cpW + 0.04, 0.18, 0.05), mats.whiteTrim, 'Carport_FasciaN');
+    cpFasN.position.set((cpX0 + cpX1) / 2, 2.31, cpZ0);
+    cpFasN.rotation.z = cpSlope;
+    garageRoofGroup.add(cpFasN);
+
+    const cpFasW = makeMesh(new THREE.BoxGeometry(0.05, 0.18, cpD + 0.04), mats.whiteTrim, 'Carport_FasciaW');
+    cpFasW.position.set(cpX0, 2.25, (cpZ0 + cpZ1) / 2);
+    garageRoofGroup.add(cpFasW);
+
+    const cpGutterN = makeMesh(new THREE.CylinderGeometry(0.045, 0.045, cpW + 0.06, 10), mats.blackGutter, 'Carport_NorthGutter');
+    cpGutterN.rotation.z = Math.PI / 2 + cpSlope;
+    cpGutterN.position.set((cpX0 + cpX1) / 2, 2.27, cpZ0 - 0.06);
+    garageRoofGroup.add(cpGutterN);
+
+    // Iconic black downspout dropping from Garage West gutter into Carport gutter & angling to Green Rain Barrel (gh_1.jpg!)
+    const dsDrop = makeMesh(new THREE.CylinderGeometry(0.036, 0.036, 0.34, 10), mats.blackGutter, 'Carport_UpperDropPipe');
+    dsDrop.position.set(xW - 0.44, 2.46, cpZ0 - 0.06);
+    garageRoofGroup.add(dsDrop);
+    const dsAngled = makeMesh(new THREE.CylinderGeometry(0.034, 0.034, 1.35, 10), mats.blackGutter, 'Carport_AngledDownspout');
+    dsAngled.position.set(xW - 0.22, 1.72, cpZ0 - 0.44);
+    dsAngled.rotation.x = 0.62;
+    carportGroup.add(dsAngled);
+    const dsVert = makeMesh(new THREE.CylinderGeometry(0.034, 0.034, 1.25, 10), mats.blackGutter, 'Carport_BarrelDownspout');
+    dsVert.position.set(xW - 0.22, 0.64, cpZ0 - 0.82);
+    carportGroup.add(dsVert);
   }
 
   // ==================== 5. COVERED FIREWOOD CARPORT / LEAN-TO (cal_carport_gh, v4_p2 00:12–00:16, 00:33–00:41) ====================
@@ -744,12 +848,12 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
     pavers.castShadow = false;
     carportGroup.add(pavers);
 
-    // Crisp white square corner column on concrete plinth (NW carport corner, cal_carport_gh.jpg!)
+    // Crisp white square corner column on concrete plinth supporting the lower Carport lean-to roof (cal_carport_gh.jpg!)
     const plinth = makeMesh(new THREE.BoxGeometry(0.24, 0.32, 0.24), mats.concretePlinth, 'Carport_PostPlinth');
     plinth.position.set(x0 + 0.18, 0.16, z0 + 0.18);
     carportGroup.add(plinth);
-    const post = makeMesh(new THREE.BoxGeometry(0.11, 2.30, 0.11), mats.whiteTrim, 'Carport_CornerPost');
-    post.position.set(x0 + 0.18, 1.46, z0 + 0.18);
+    const post = makeMesh(new THREE.BoxGeometry(0.11, 2.02, 0.11), mats.whiteTrim, 'Carport_CornerPost');
+    post.position.set(x0 + 0.18, 1.28, z0 + 0.18);
     carportGroup.add(post);
 
     // Massive Outdoor Split Firewood Stack on Pallets with Blue Tarp Edge (v4_p2 00:16, 00:35!)
