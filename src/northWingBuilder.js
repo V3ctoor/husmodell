@@ -21,7 +21,7 @@ export const NORTH = {
   zSeam: HOUSE.zMin - HOUSE.extT, // -0.06 (North face of South Wing divider wall)
   zBathN: -2.05,                  // Wall between Main Bathroom (1.99 m) & Front Entry Foyer (1.90 m)
   zFoyerN: -3.95,                 // Wall between Front Entry Foyer & Modern White Kitchen
-  zLivingN: -5.85,                // Wall between Living Room (5.79 m!) & Blue Laundry Room (2.15 m!)
+  zLivingN: -6.05,                // Wall between Living Room (5.99 m!) & Blue Laundry Room (1.95 m!)
   zKitN: -8.00,                   // North wall of Kitchen (4.05 m), Blue Laundry (2.15 m) & Sunroom Red Brick Wall!
   zUtilN: -9.65,                  // North wall of Yellow Utility Storage Corridor (1.65 m wide!)
   xCorridorE: 1.55,               // East wall of North Hallway Corridor
@@ -257,8 +257,9 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     addFloorPlane(3.45, HOUSE.xMax, NORTH.zFoyerN, NORTH.zBathN, mats.floorChecker, 'Floor_FoyerChecker');
     // Main Bathroom (matte grey concrete tiles)
     addFloorPlane(NORTH.xCorridorE, HOUSE.xMax, NORTH.zBathN, NORTH.zSeam, mats.floorBathGrey, 'Floor_MainBathroom');
-    // Modern White Kitchen (dark matte slate tiles, 3.90 x 4.05 m!)
+    // Modern White Kitchen (dark matte slate tiles, 3.90 x 4.05 m + built-in West appliance recess!)
     addFloorPlane(HOUSE.spineX, HOUSE.xMax, NORTH.zKitN, NORTH.zFoyerN, mats.floorKitchen, 'Floor_Kitchen');
+    addFloorPlane(-0.15, HOUSE.spineX, NORTH.zLivingN, -4.40, mats.floorKitchen, 'Floor_KitchenRecess');
     // Blue Laundry Room (4.20 x 2.15 m: charcoal East entry half + pale warm beige West laundry half!)
     addFloorPlane(-1.35, HOUSE.spineX, NORTH.zKitN, NORTH.zLivingN, mats.floorLaundry, 'Floor_LaundryEast');
     addFloorPlane(HOUSE.xMin, -1.35, NORTH.zKitN, NORTH.zLivingN, mats.floorLaundryLight, 'Floor_LaundryWest');
@@ -644,8 +645,9 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     parts.name = 'NorthWing_Partitions';
 
     // Central Spine continuation (X = +0.45, Z: -8.00 .. -0.06):
-    // Opening 1: Kitchen -> Blue Laundry doorway (Z: -7.25 .. -6.40, dead-centered on Laundry aisle!)
-    // Opening 2: Living Room wide double doorway (Z: -3.65 .. -2.15)
+    // Opening 1: Kitchen -> Blue Laundry doorway (Z: -7.25 .. -6.40)
+    // Opening 2: Built-in Kitchen Appliance Recess (Z: -6.05 .. -4.40, Oven/Pantry/Fridge flush with hallway wall!)
+    // Opening 3: Living Room wide double doorway (Z: -3.65 .. -2.15)
     parts.add(buildWallWithOpenings({
       axis: 'z',
       fixedPos: HOUSE.spineX,
@@ -655,12 +657,21 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       thickness: wT,
       openings: [
         { s0: -7.25, s1: -6.40, y0: 0, y1: 2.04 }, // Kitchen -> Laundry door
+        { s0: -6.05, s1: -4.40, y0: 0, y1: H },    // Built-in Oven / Pantry / Fridge recess!
         { s0: -3.65, s1: -2.15, y0: 0, y1: 2.08 }, // Wide Living Room double doorway
       ],
       material: mats.wallWhite,
       namePrefix: 'NorthPart_CentralSpine',
     }));
     addDarkCasing(parts, { axis: 'z', fixedPos: HOUSE.spineX, s0: -3.65, s1: -2.15, height: 2.08, mat: mats.darkWood, name: 'LivingDoubleDoorFrame' });
+
+    // Back wall & South return of the 0.60 m built-in Kitchen Appliance Recess (X = -0.15, Z: -6.05 .. -4.40)
+    const appBack = makeMesh(new THREE.BoxGeometry(wT, H, 1.65 + wT), mats.wallWhite, 'NorthPart_ApplianceBackWall');
+    appBack.position.set(-0.15, H / 2, -5.225);
+    parts.add(appBack);
+    const appReturnS = makeMesh(new THREE.BoxGeometry(0.60 + wT, H, wT), mats.wallWhite, 'NorthPart_ApplianceReturnS');
+    appReturnS.position.set(0.15, H / 2, -4.40);
+    parts.add(appReturnS);
 
     // Slate-blue paint liner on East wall of Laundry Room around Kitchen doorway!
     parts.add(buildWallWithOpenings({
@@ -675,10 +686,15 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       namePrefix: 'Laundry_BlueLinerE',
     }));
 
-    // Open white Kitchen->Laundry door swung cleanly into Kitchen
-    const klDoor = makeMesh(new THREE.BoxGeometry(0.82, 2.02, 0.04), mats.doorWhite, 'Door_KitchenLaundry');
-    klDoor.position.set(HOUSE.spineX + 0.45, 1.01, -6.38);
-    parts.add(klDoor);
+    // Open white Kitchen->Laundry door hinged at South jamb (Z = -6.40), swung ~155 deg back beside the Magnet Fridge (kit_2 & aud_laundry_1!)
+    const klDoorPivot = new THREE.Group();
+    klDoorPivot.name = 'Door_KitchenLaundry_Pivot';
+    klDoorPivot.position.set(HOUSE.spineX + wT / 2, 0, -6.40);
+    klDoorPivot.rotation.y = -1.25; // opens cleanly back toward Fridge, leaving runner rug & sink unobstructed!
+    const klDoor = makeMesh(new THREE.BoxGeometry(0.80, 2.02, 0.04), mats.doorWhite, 'Door_KitchenLaundry');
+    klDoor.position.set(0.40, 1.01, 0);
+    klDoorPivot.add(klDoor);
+    parts.add(klDoorPivot);
 
     // Main Bathroom West Wall (X = +1.55, Z: -2.05 .. -0.06) with Bathroom Doorway (Z: -1.18 .. -0.36)
     parts.add(buildWallWithOpenings({
@@ -702,7 +718,7 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     bathNWall.position.set((NORTH.xCorridorE + HOUSE.xMax) / 2, H / 2, NORTH.zBathN);
     parts.add(bathNWall);
 
-    // Wall between Front Entry Foyer / Corridor & Kitchen (Z = -3.95, X: +0.45 .. +4.35) with Kitchen Doorway (X: +0.62 .. +1.48)
+    // Wall between Front Entry Foyer / Corridor & Kitchen (Z = -3.95, X: +0.45 .. +4.35) with unobstructed Kitchen Doorway (X: +0.56 .. +1.50)!
     parts.add(buildWallWithOpenings({
       axis: 'x',
       fixedPos: NORTH.zFoyerN,
@@ -710,11 +726,11 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       end: HOUSE.xMax,
       height: H,
       thickness: wT,
-      openings: [{ s0: 0.62, s1: 1.48, y0: 0, y1: 2.06 }],
+      openings: [{ s0: 0.56, s1: 1.50, y0: 0, y1: 2.06 }],
       material: mats.wallWhite,
       namePrefix: 'NorthPart_FoyerKitchen',
     }));
-    addDarkCasing(parts, { axis: 'x', fixedPos: NORTH.zFoyerN, s0: 0.62, s1: 1.48, height: 2.06, mat: mats.darkWood, name: 'KitchenDoorFrame' });
+    addDarkCasing(parts, { axis: 'x', fixedPos: NORTH.zFoyerN, s0: 0.56, s1: 1.50, height: 2.06, mat: mats.darkWood, name: 'KitchenDoorFrame' });
 
     // Wall between Living Room & Blue Laundry Room (Z = -5.85, X: -3.75 .. +0.45)
     const livLaunWall = makeMesh(new THREE.BoxGeometry(HOUSE.spineX - HOUSE.xMin, H, wT), mats.wallWhite, 'NorthPart_LivingLaundry');
@@ -750,8 +766,8 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     livPanelS.rotation.y = Math.PI;
     livPanelS.position.set((HOUSE.xMin + HOUSE.spineX) / 2, H / 2, NORTH.zSeam - 0.008);
     parts.add(livPanelS);
-    const livPanelN = makeMesh(new THREE.PlaneGeometry(HOUSE.spineX - HOUSE.xMin - 0.1, H), mats.wallDarkPanel, 'Living_DarkPanel_North');
-    livPanelN.position.set((HOUSE.xMin + HOUSE.spineX) / 2, H / 2, NORTH.zLivingN + wT / 2 + 0.008);
+    const livPanelN = makeMesh(new THREE.PlaneGeometry(-0.15 - HOUSE.xMin - 0.1, H), mats.wallDarkPanel, 'Living_DarkPanel_North');
+    livPanelN.position.set((HOUSE.xMin - 0.15) / 2, H / 2, NORTH.zLivingN + wT / 2 + 0.008);
     parts.add(livPanelN);
 
     // Blue Laundry Room South wall paint liner (full 4.20 m width!)
@@ -1035,17 +1051,16 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     });
 
     // --- North Half: EAST-WEST Crimson-Red Formal Dining Table, Crystal Chandelier, Oak China Hutch & Christmas Tree! ---
-    // Wide open oak aisle (~0.80 m clear between sofa back at Z=-2.84 and South dining chair backs at Z=-3.64!)
-    const dRug = makeMesh(new THREE.BoxGeometry(2.68, 0.008, 1.82), mats.greyRug, 'FormalDining_CharcoalRug');
-    dRug.position.set(-1.54, 0.005, -4.38);
+    // Centered cleanly in X in [-3.75, -0.15] (clear of the recessed Kitchen appliance spine wall!)
+    const dRug = makeMesh(new THREE.BoxGeometry(2.60, 0.008, 1.82), mats.greyRug, 'FormalDining_CharcoalRug');
+    dRug.position.set(-1.72, 0.005, -4.48);
     dRug.castShadow = false;
     liv.add(dRug);
 
-    // Formal Dining Table oriented EAST-WEST (2.02 m along X × 0.94 m along Z — verified in aud_living_dining & aud_living_back!)
-    const fTbl = makeMesh(new THREE.BoxGeometry(2.02, 0.26, 0.94), mats.redCloth, 'Formal_RedTablecloth');
-    fTbl.position.set(-1.54, 0.65, -4.38);
+    const fTbl = makeMesh(new THREE.BoxGeometry(1.96, 0.26, 0.94), mats.redCloth, 'Formal_RedTablecloth');
+    fTbl.position.set(-1.72, 0.65, -4.48);
     liv.add(fTbl);
-    [[-2.42, -4.76], [-0.66, -4.76], [-2.42, -4.00], [-0.66, -4.00]].forEach(([lx, lz], i) => {
+    [[-2.58, -4.86], [-0.86, -4.86], [-2.58, -4.10], [-0.86, -4.10]].forEach(([lx, lz], i) => {
       const leg = makeMesh(new THREE.CylinderGeometry(0.028, 0.022, 0.54, 8), mats.oakWood, `FTbl_Leg_${i}`);
       leg.position.set(lx, 0.27, lz);
       liv.add(leg);
@@ -1053,10 +1068,10 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
 
     // 8 Carved Oak Formal Dining Chairs (3 North, 3 South, 1 West head facing patio door, 1 East head!)
     [
-      [-2.14, -4.92, 0], [-1.54, -4.92, 0], [-0.94, -4.92, 0],              // North side (facing South)
-      [-2.14, -3.84, Math.PI], [-1.54, -3.84, Math.PI], [-0.94, -3.84, Math.PI], // South side (facing North)
-      [-2.74, -4.38, Math.PI / 2],                                           // West head chair (by glass patio door!)
-      [-0.34, -4.38, -Math.PI / 2],                                          // East head chair
+      [-2.30, -5.02, 0], [-1.72, -5.02, 0], [-1.14, -5.02, 0],              // North side (facing South)
+      [-2.30, -3.94, Math.PI], [-1.72, -3.94, Math.PI], [-1.14, -3.94, Math.PI], // South side (facing North)
+      [-2.90, -4.48, Math.PI / 2],                                           // West head chair (by glass patio door!)
+      [-0.54, -4.48, -Math.PI / 2],                                          // East head chair (clears X = -0.15 wall!)
     ].forEach(([cx, cz, ry], i) => {
       const ch = new THREE.Group();
       ch.position.set(cx, 0, cz);
@@ -1078,7 +1093,7 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     // Glittering Brass & Crystal Chandelier centered directly above the East-West formal dining table!
     const crys = new THREE.Group();
     crys.name = 'Formal_CrystalChandelier';
-    crys.position.set(-1.54, H, -4.38);
+    crys.position.set(-1.72, H, -4.48);
     const cChain = makeMesh(new THREE.CylinderGeometry(0.008, 0.008, 0.58, 8), mats.brass, 'Crys_Chain');
     cChain.position.y = -0.29;
     crys.add(cChain);
@@ -1087,27 +1102,27 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     crys.add(cCrown);
     ceilingGroup.add(crys);
 
-    // Massive Illuminated Carved Oak China Cabinet / Glass Display Hutch (2.15 m wide on North dark-paneled wall!)
+    // Massive Illuminated Carved Oak China Cabinet / Glass Display Hutch (2.05 m wide on North dark-paneled wall!)
     const hutch = new THREE.Group();
     hutch.name = 'Living_Oak_ChinaCabinet';
-    hutch.position.set(-1.22, 0, NORTH.zLivingN + 0.28);
-    const hBase = makeMesh(new THREE.BoxGeometry(2.15, 0.84, 0.42), mats.oakWood, 'Hutch_LowerCab');
+    hutch.position.set(-1.42, 0, NORTH.zLivingN + 0.28);
+    const hBase = makeMesh(new THREE.BoxGeometry(2.05, 0.84, 0.42), mats.oakWood, 'Hutch_LowerCab');
     hBase.position.y = 0.42;
     hutch.add(hBase);
-    const hUpper = makeMesh(new THREE.BoxGeometry(2.12, 1.22, 0.36), mats.oakWood, 'Hutch_UpperFrame');
+    const hUpper = makeMesh(new THREE.BoxGeometry(2.02, 1.22, 0.36), mats.oakWood, 'Hutch_UpperFrame');
     hUpper.position.set(0, 1.45, -0.03);
     hutch.add(hUpper);
-    const hGlow = makeMesh(new THREE.BoxGeometry(1.94, 1.04, 0.02), mats.glassCabGlow, 'Hutch_LitGlassDisplay');
+    const hGlow = makeMesh(new THREE.BoxGeometry(1.86, 1.04, 0.02), mats.glassCabGlow, 'Hutch_LitGlassDisplay');
     hGlow.position.set(0, 1.45, 0.16);
     hutch.add(hGlow);
     // Vertical oak glass-door stiles & interior display shelves across the illuminated hutch front!
-    [-0.48, 0.0, 0.48].forEach((sx, si) => {
+    [-0.46, 0.0, 0.46].forEach((sx, si) => {
       const stile = makeMesh(new THREE.BoxGeometry(0.045, 1.06, 0.03), mats.oakWood, `Hutch_DoorStile_${si}`);
       stile.position.set(sx, 1.45, 0.165);
       hutch.add(stile);
     });
     [1.22, 1.56].forEach((sy, si) => {
-      const shelf = makeMesh(new THREE.BoxGeometry(1.94, 0.028, 0.03), mats.oakWood, `Hutch_DisplayShelf_${si}`);
+      const shelf = makeMesh(new THREE.BoxGeometry(1.86, 0.028, 0.03), mats.oakWood, `Hutch_DisplayShelf_${si}`);
       shelf.position.set(0, sy, 0.165);
       hutch.add(shelf);
     });
@@ -1116,7 +1131,7 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     // SPARKLING DECORATED CHRISTMAS TREE in Spacious North-West Corner! (aud_living_dining & aud_living_back!)
     const tree = new THREE.Group();
     tree.name = 'Living_ChristmasTree';
-    tree.position.set(-3.12, 0, -5.25);
+    tree.position.set(-3.14, 0, -5.42);
     const skirt = makeMesh(new THREE.CylinderGeometry(0.50, 0.54, 0.03, 20), mats.greenBench, 'Tree_Skirt');
     skirt.position.y = 0.015;
     tree.add(skirt);
@@ -1150,16 +1165,16 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     tree.add(starTop);
     liv.add(tree);
 
-    // Large Framed Nordic Lake & Meadow Landscape Painting on East wall North of wide doorway!
+    // Large Framed Nordic Lake & Meadow Landscape Painting mounted on recessed East wall (X = -0.15)!
     const lakeFrame = makeMesh(new THREE.BoxGeometry(0.03, 0.94, 1.38), mats.oakWood, 'Living_LakePaintingFrame');
-    lakeFrame.position.set(HOUSE.spineX - wT / 2 - 0.02, 1.44, -4.68);
+    lakeFrame.position.set(-0.15 - wT / 2 - 0.02, 1.44, -5.22);
     liv.add(lakeFrame);
     const lakeArt = makeMesh(
       new THREE.BoxGeometry(0.01, 0.84, 1.28),
       new THREE.MeshStandardMaterial({ color: 0x4b744c, roughness: 0.72 }),
       'Living_LakePaintingCanvas'
     );
-    lakeArt.position.set(HOUSE.spineX - wT / 2 - 0.038, 1.44, -4.68);
+    lakeArt.position.set(-0.15 - wT / 2 - 0.038, 1.44, -5.22);
     liv.add(lakeArt);
 
     furnGroup.add(liv);
@@ -1227,9 +1242,9 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       }
     }
 
-    // Striped Scandinavian woven runner rug along West walkway (kit_1 & kit_2!)
+    // Striped Scandinavian woven runner rug aligned straight from the open Kitchen doorway to the sink! (kent_4 & kit_2!)
     const kRug = makeMesh(new THREE.BoxGeometry(0.78, 0.008, 2.55), mats.kitchenRug, 'Kitchen_StripedRunner');
-    kRug.position.set(1.42, 0.005, -5.92);
+    kRug.position.set(1.06, 0.005, -5.78);
     kRug.castShadow = false;
     kit.add(kRug);
 
@@ -1239,65 +1254,66 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     launThresh.castShadow = false;
     kit.add(launThresh);
 
-    // --- 7a. WEST WALL TALL APPLIANCE & CABINET BANK (aud_kitchen_1.jpg & kit_3.jpg!) ---
-    // 1. SW Wall Pier (Z: -4.48..-4.03): Round Grey Wall Clock + Hanging White Wall Calendar/Clipboard (cleanly centered!)
-    const kClock = makeMesh(new THREE.CylinderGeometry(0.125, 0.125, 0.032, 22), mats.greyRug, 'Kitchen_WallClockRim');
+    // --- 7a. WEST WALL FLUSH APPLIANCE & CABINET BANK (kent_4, kent_5, kit_3, aud_kitchen_1!) ---
+    // ALL units sit FLUSH with the Hallway/Kitchen West wall line (X_front = +0.51), leaving the entire doorway unobstructed!
+    // 1. SW Wall Pier (Z: -4.40..-4.01): Round Grey Wall Clock + Hanging White Wall Calendar/Clipboard!
+    const kClock = makeMesh(new THREE.CylinderGeometry(0.13, 0.13, 0.032, 22), mats.greyRug, 'Kitchen_WallClockRim');
     kClock.rotation.z = Math.PI / 2;
-    kClock.position.set(xWFace + 0.02, 1.94, -4.25);
+    kClock.position.set(xWFace + 0.02, 1.94, -4.20);
     kit.add(kClock);
-    const kClockFace = makeMesh(new THREE.CylinderGeometry(0.102, 0.102, 0.036, 20), mats.doorWhite, 'Kitchen_WallClockFace');
+    const kClockFace = makeMesh(new THREE.CylinderGeometry(0.105, 0.105, 0.036, 20), mats.doorWhite, 'Kitchen_WallClockFace');
     kClockFace.rotation.z = Math.PI / 2;
-    kClockFace.position.set(xWFace + 0.022, 1.94, -4.25);
+    kClockFace.position.set(xWFace + 0.022, 1.94, -4.20);
     kit.add(kClockFace);
-    const kCal = makeMesh(new THREE.BoxGeometry(0.016, 0.42, 0.25), mats.doorWhite, 'Kitchen_WallCalendar');
-    kCal.position.set(xWFace + 0.012, 1.38, -4.25);
+    const kCal = makeMesh(new THREE.BoxGeometry(0.016, 0.42, 0.26), mats.doorWhite, 'Kitchen_WallCalendar');
+    kCal.position.set(xWFace + 0.012, 1.38, -4.20);
     kit.add(kCal);
-    const kCalBar = makeMesh(new THREE.BoxGeometry(0.024, 0.032, 0.27), mats.oakWood, 'Kitchen_CalendarBar');
-    kCalBar.position.set(xWFace + 0.016, 1.17, -4.25);
+    const kCalBar = makeMesh(new THREE.BoxGeometry(0.024, 0.032, 0.28), mats.oakWood, 'Kitchen_CalendarBar');
+    kCalBar.position.set(xWFace + 0.016, 1.17, -4.20);
     kit.add(kCalBar);
 
-    // 2. Built-in Black Wall Oven Tower (Z: -5.10..-4.48, floor-to-ceiling white shaker cabinet!)
-    const ovenTower = makeMesh(new THREE.BoxGeometry(0.60, 2.38, 0.62), mats.whiteCab, 'Kitchen_OvenTower');
-    ovenTower.position.set(xWFace + 0.30, 1.19, -4.79);
+    // 2. Recessed Built-in Black Wall Oven Tower (Z: -5.00..-4.40, front flush at X = +0.51!)
+    const ovenTower = makeMesh(new THREE.BoxGeometry(0.60, 2.38, 0.60), mats.whiteCab, 'Kitchen_OvenTower');
+    ovenTower.position.set(xWFace - 0.30, 1.19, -4.70);
     kit.add(ovenTower);
-    const wallOven = makeMesh(new THREE.BoxGeometry(0.04, 0.58, 0.58), mats.tvScreen, 'Kitchen_BlackWallOven');
-    wallOven.position.set(xWFace + 0.61, 1.12, -4.79);
+    const wallOven = makeMesh(new THREE.BoxGeometry(0.04, 0.58, 0.56), mats.tvScreen, 'Kitchen_BlackWallOven');
+    wallOven.position.set(xWFace + 0.01, 1.12, -4.70);
     kit.add(wallOven);
-    const ovenHandle = makeMesh(new THREE.BoxGeometry(0.03, 0.02, 0.48), mats.chrome, 'Kitchen_OvenHandle');
-    ovenHandle.position.set(xWFace + 0.64, 1.34, -4.79);
+    const ovenHandle = makeMesh(new THREE.BoxGeometry(0.03, 0.02, 0.46), mats.chrome, 'Kitchen_OvenHandle');
+    ovenHandle.position.set(xWFace + 0.04, 1.34, -4.70);
     kit.add(ovenHandle);
     const ovenLed = makeMesh(new THREE.BoxGeometry(0.01, 0.03, 0.08), mats.nibeLedBlue, 'Kitchen_OvenClockLED');
-    ovenLed.position.set(xWFace + 0.632, 1.385, -4.79);
+    ovenLed.position.set(xWFace + 0.032, 1.385, -4.70);
     kit.add(ovenLed);
-    // Two lower drawers with brushed-steel bar pulls beneath wall oven (aud_kitchen_1!)
+    // Two lower drawers with brushed-steel bar pulls beneath wall oven
     [0.24, 0.58].forEach((dy, di) => {
       const pull = makeMesh(new THREE.BoxGeometry(0.026, 0.014, 0.16), mats.chrome, `Kitchen_OvenDrawerPull_${di}`);
-      pull.position.set(xWFace + 0.615, dy + 0.12, -4.79);
+      pull.position.set(xWFace + 0.015, dy + 0.12, -4.70);
       kit.add(pull);
-      const dSeam = makeMesh(new THREE.BoxGeometry(0.008, 0.008, 0.60), seamMat, `Kitchen_OvenDrawerSeam_${di}`);
-      dSeam.position.set(xWFace + 0.602, dy + 0.19, -4.79);
+      const dSeam = makeMesh(new THREE.BoxGeometry(0.008, 0.008, 0.58), seamMat, `Kitchen_OvenDrawerSeam_${di}`);
+      dSeam.position.set(xWFace + 0.002, dy + 0.19, -4.70);
       kit.add(dSeam);
     });
 
-    // 3. Tall White Pantry Cabinet (Z: -5.70..-5.10)
-    const pantryTower = makeMesh(new THREE.BoxGeometry(0.60, 2.38, 0.60), mats.whiteCab, 'Kitchen_PantryTower');
-    pantryTower.position.set(xWFace + 0.30, 1.19, -5.40);
+    // 3. Recessed Tall White Pantry Cabinet (Z: -5.45..-5.00, front flush at X = +0.51!)
+    const pantryTower = makeMesh(new THREE.BoxGeometry(0.60, 2.38, 0.45), mats.whiteCab, 'Kitchen_PantryTower');
+    pantryTower.position.set(xWFace - 0.30, 1.19, -5.225);
     kit.add(pantryTower);
     const pantrySeam = makeMesh(new THREE.BoxGeometry(0.01, 2.36, 0.01), seamMat, 'Kitchen_PantrySeam');
-    pantrySeam.position.set(xWFace + 0.602, 1.19, -5.10);
+    pantrySeam.position.set(xWFace + 0.002, 1.19, -5.00);
     kit.add(pantrySeam);
     [0.44, 0.78, 1.48].forEach((hy, hi) => {
       const h = makeMesh(new THREE.BoxGeometry(0.025, 0.014, 0.12), mats.chrome, `Kitchen_PantryPull_${hi}`);
-      h.position.set(xWFace + 0.614, hy, -5.40);
+      h.position.set(xWFace + 0.014, hy, -5.225);
       kit.add(h);
     });
 
-    // 4. Tall White Magnet-Covered Fridge (Z: -6.32..-5.72, slightly proud depth 0.64 m!)
+    // 4. Recessed Tall White Magnet-Covered Fridge (Z: -6.05..-5.45, slightly proud by 4 cm at X = +0.55!)
     const fridge = makeMesh(new THREE.BoxGeometry(0.64, 2.04, 0.60), mats.porcelain, 'Kitchen_TallWhiteFridge');
-    fridge.position.set(xWFace + 0.32, 1.02, -6.02);
+    fridge.position.set(xWFace - 0.28, 1.02, -5.75);
     kit.add(fridge);
     const fridgeTopCab = makeMesh(new THREE.BoxGeometry(0.60, 0.34, 0.60), mats.whiteCab, 'Kitchen_OverFridgeCab');
-    fridgeTopCab.position.set(xWFace + 0.30, 2.21, -6.02);
+    fridgeTopCab.position.set(xWFace - 0.30, 2.21, -5.75);
     kit.add(fridgeTopCab);
     const magColors = [0xd93838, 0x2e73b8, 0xe6bc2e, 0x398c4a, 0x1e2024, 0xe07a32, 0xf2ece1];
     for (let m = 0; m < 18; m++) {
@@ -1306,7 +1322,7 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
         new THREE.MeshStandardMaterial({ color: magColors[m % magColors.length], roughness: 0.5 }),
         `Fridge_Magnet_${m}`
       );
-      mag.position.set(xWFace + 0.646, 0.96 + (m % 6) * 0.16, -5.80 - Math.floor(m / 6) * 0.19);
+      mag.position.set(xWFace + 0.046, 0.96 + (m % 6) * 0.16, -5.54 - Math.floor(m / 6) * 0.19);
       tagClutter(mag);
       kit.add(mag);
     }
