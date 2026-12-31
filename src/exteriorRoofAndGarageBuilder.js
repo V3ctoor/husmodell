@@ -185,7 +185,7 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
     const eastOps = [
       { s0: -6.65, s1: -5.25, y0: 0.82, y1: 2.06 }, // Kitchen Window
       { s0: -3.50, s1: -2.50, y0: 0.00, y1: 2.08 }, // Front Entry Door
-      { s0: -1.52, s1: -0.66, y0: 0.88, y1: 2.04 }, // Main Bath Window
+      { s0: -1.04, s1: -0.20, y0: 0.88, y1: 2.04 }, // Main Bath Window (cleanly South of NE corner shower!)
       { s0: 1.10, s1: 2.50, y0: 0.82, y1: 2.06 },   // Dining Hall Window
       { s0: 5.15, s1: 6.25, y0: 0.82, y1: 2.06 },   // Bedroom 1 Window
     ];

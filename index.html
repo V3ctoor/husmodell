@@ -124,6 +124,10 @@
       grid-template-columns: 1fr 1fr;
       gap: 4px;
     }
+    .preset-grid .btn:last-child:nth-child(odd) {
+      grid-column: 1 / -1;
+      text-align: center;
+    }
     .btn {
       background: var(--chip);
       border: 1px solid rgba(255, 255, 255, 0.08);
@@ -259,7 +263,7 @@
     </div>
 
     <div class="section">
-      <div class="section-title">Camera Views (20)</div>
+      <div class="section-title">Camera Views (21)</div>
       <div class="preset-grid" id="preset-buttons"></div>
     </div>
 
@@ -397,8 +401,8 @@
     addTag(-10.55, 2.3, -14.7, 'Greenhouse (2.1×2.9 m)', 'main');
     addTag(-6.35, 1.8, -6.4, 'Brick Sunroom', 'main');
     addTag(-6.35, 0.8, -2.3, 'Stepped Deck', 'main');
-    addTag(4.1, 1.8, -11.10, 'IONIQ 6 (4.86 m)', 'main');
-    addTag(7.95, 1.8, -5.85, 'Citroën C3 (4.00 m)', 'main');
+    addTag(3.85, 1.8, -11.05, 'IONIQ 6 (4.86 m)', 'main');
+    addTag(7.25, 1.8, -5.28, 'Citroën C3 (4.00 m)', 'main');
     addTag(2.6, 1.5, 1.8, 'Dining & Puzzle', 'main');
     addTag(-1.65, 1.5, -3.0, 'Living (4.2×5.8 m)', 'main');
     addTag(2.55, 1.5, -5.95, 'Kitchen (3.9×4.1 m)', 'main');
@@ -409,26 +413,27 @@
 
     // ==================== 20 CAMERA PRESETS (EXTERIOR, GARDEN, GARAGE & INTERIOR) ====================
     const PRESETS = [
-      { id: 'ext_villa',    label: '1. Exterior Villa', pos: [20.5, 9.8, -13.6],  target: [-0.2, 1.6, -2.8],   fov: 44, floor: 'both',  cutaway: 'exterior' },
-      { id: 'west_garden',  label: '2. West Garden',    pos: [-18.2, 7.6, 5.2],   target: [-2.2, 1.6, -3.6],   fov: 46, floor: 'both',  cutaway: 'exterior' },
+      { id: 'ext_villa',    label: '1. Exterior Villa', pos: [22.4, 10.6, -14.4], target: [-0.2, 1.5, -3.2],   fov: 44, floor: 'both',  cutaway: 'exterior' },
+      { id: 'west_garden',  label: '2. West Garden',    pos: [-19.4, 8.2, 8.6],   target: [-2.6, 1.4, -2.2],   fov: 46, floor: 'both',  cutaway: 'exterior' },
       { id: 'cutaway_in',   label: '3. Inside Cutaway', pos: [-15.2, 13.4, -14.8],target: [-1.2, 1.0, -2.5],   fov: 46, floor: 'both',  cutaway: 'auto' },
       { id: 'site_plan',    label: '4. Site Plan',      pos: [-1.8, 40.5, -2.2],  target: [-1.8, 0.0, -2.25],  fov: 46, floor: 'main',  cutaway: 'dollhouse' },
       { id: 'porch_45',     label: '5. Porch #45',      pos: [12.4, 2.3, -2.3],   target: [4.6, 1.7, -3.0],    fov: 52, floor: 'both',  cutaway: 'exterior' },
       { id: 'garage_cars',  label: '6. Garage & Cars',  pos: [10.4, 2.6, -9.0],   target: [0.4, 1.5, -10.8],   fov: 56, floor: 'both',  cutaway: 'exterior' },
       { id: 'garage_in',    label: '7. Garage Inside',  pos: [-4.95, 1.48, -10.45],target: [0.85, 1.05, -11.85],fov: 68, floor: 'both', cutaway: 'full' },
-      { id: 'greenhouse',   label: '8. Greenhouse',     pos: [-8.4, 1.85, -8.8],  target: [-10.55, 1.05, -14.5],fov: 54, floor: 'both',  cutaway: 'exterior' },
+      { id: 'greenhouse',   label: '8. Greenhouse',     pos: [-9.45, 1.72, -8.35], target: [-11.35, 0.96, -14.20], fov: 54, floor: 'both', cutaway: 'exterior' },
       { id: 'attic_room',   label: '9. Attic Loft',     pos: [0.05, HOUSE.loftY + 1.38, 3.35], target: [-0.05, HOUSE.loftY + 0.88, 0.45], fov: 64, floor: 'attic', cutaway: 'full' },
-      { id: 'stairs_up',    label: '10. Up the Stairs', pos: [3.65, 1.45, 4.10],  target: [-0.75, HOUSE.loftY + 0.85, 4.00], fov: 62, floor: 'both', cutaway: 'full' },
+      { id: 'stairs_up',    label: '10. Up the Stairs', pos: [3.86, 1.44, 4.10],  target: [0.65, 2.74, 4.10], fov: 66, floor: 'both', cutaway: 'full' },
       { id: 'dining_hall',  label: '11. Dining/Puzzle', pos: [1.55, 1.50, 3.25],  target: [3.15, 1.05, 1.25],  fov: 66, floor: 'both',  cutaway: 'full' },
-      { id: 'bedroom1_tv',  label: '12. Bedroom 1',     pos: [1.82, 1.42, 5.20],  target: [3.55, 0.96, 6.25],  fov: 68, floor: 'both',  cutaway: 'full' },
-      { id: 'master_bed',   label: '13. Master Bed',    pos: [0.15, 1.48, 5.05],  target: [-2.15, 0.92, 5.95], fov: 68, floor: 'both',  cutaway: 'full' },
-      { id: 'teen_bed',     label: '14. Teen Bed',      pos: [0.10, 1.46, 3.05],  target: [-2.20, 0.95, 1.30], fov: 68, floor: 'both',  cutaway: 'full' },
-      { id: 'main_bath',    label: '15. Main Bath',     pos: [1.75, 1.44, -0.90], target: [3.45, 1.05, -1.55], fov: 68, floor: 'both',  cutaway: 'full' },
-      { id: 'entry_foyer',  label: '16. Entry Foyer',   pos: [1.35, 1.46, -3.00], target: [3.95, 1.05, -3.00], fov: 68, floor: 'both',  cutaway: 'full' },
+      { id: 'bedroom1_tv',  label: '12. Bedroom 1',     pos: [2.02, 1.46, 5.14],  target: [3.42, 1.12, 6.32],  fov: 72, floor: 'both',  cutaway: 'full' },
+      { id: 'master_bed',   label: '13. Master Bed',    pos: [0.16, 1.48, 5.10],  target: [-2.05, 0.98, 6.08], fov: 70, floor: 'both',  cutaway: 'full' },
+      { id: 'teen_bed',     label: '14. Teen Bed',      pos: [0.14, 1.48, 3.00],  target: [-2.55, 0.96, 1.78], fov: 70, floor: 'both',  cutaway: 'full' },
+      { id: 'main_bath',    label: '15. Main Bath',     pos: [1.72, 1.42, -0.82], target: [3.65, 1.02, -1.35], fov: 70, floor: 'both',  cutaway: 'full' },
+      { id: 'entry_foyer',  label: '16. Entry Foyer',   pos: [1.15, 1.44, -2.96], target: [4.10, 1.04, -3.02], fov: 70, floor: 'both',  cutaway: 'full' },
       { id: 'living_tree',  label: '17. Living & Tree', pos: [0.18, 1.54, -2.25], target: [-2.05, 1.05, -4.55],fov: 70, floor: 'both',  cutaway: 'full' },
       { id: 'kitchen',      label: '18. Kitchen',       pos: [1.60, 1.48, -3.72], target: [2.45, 1.08, -6.75], fov: 70, floor: 'both',  cutaway: 'full' },
-      { id: 'blue_laundry', label: '19. Blue Laundry',  pos: [0.20, 1.44, -6.82], target: [-2.85, 0.96, -6.92],fov: 68, floor: 'both',  cutaway: 'full' },
-      { id: 'brick_sunroom',label: '20. Brick Sunroom', pos: [-4.35, 1.50, -5.45],target: [-7.30, 0.95, -6.85],fov: 68, floor: 'both',  cutaway: 'full' },
+      { id: 'blue_laundry', label: '19. Blue Laundry',  pos: [0.68, 1.50, -6.84], target: [-2.65, 1.06, -6.92],fov: 70, floor: 'both',  cutaway: 'full' },
+      { id: 'yellow_util',  label: '20. Yellow Utility',pos: [-0.68, 1.46, -9.04], target: [-4.60, 1.06, -8.84],fov: 70, floor: 'both',  cutaway: 'full' },
+      { id: 'brick_sunroom',label: '21. Brick Sunroom', pos: [-4.35, 1.50, -5.45],target: [-7.30, 0.95, -6.85],fov: 68, floor: 'both',  cutaway: 'full' },
     ];
 
     let floorMode = 'both';
@@ -482,6 +487,7 @@
 
     function setCutawayMode(mode) {
       cutawayMode = mode;
+      controls.maxPolarAngle = mode === 'exterior' ? Math.PI * 0.495 : Math.PI * 0.86;
       document.querySelectorAll('#cutaway-buttons .btn').forEach((b) => {
         b.classList.toggle('active', b.dataset.cutaway === mode);
       });
