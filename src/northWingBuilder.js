@@ -326,22 +326,52 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     doormat.castShadow = false;
     g.add(doormat);
 
-    // Kitchen East Window with Sheer Grey Curtains + Glowing Golden Advent Star (centered at Z = -5.95)
-    const kWinFrame = makeMesh(new THREE.BoxGeometry(0.14, 0.04, 1.44), mats.darkWood, 'Kitchen_WinSill');
-    kWinFrame.position.set(HOUSE.xMax + 0.02, 0.82, -5.95);
+    // Kitchen East Window with Dark Wood 2-Bay Frame, Black Curtain Rod, Sheer Grey Curtains, Plants, Candlesticks & Glowing Advent Star (kit_4.jpg!)
+    const kWinFrame = makeMesh(new THREE.BoxGeometry(0.16, 0.045, 1.46), mats.trimWhite, 'Kitchen_WinSill');
+    kWinFrame.position.set(HOUSE.xMax + 0.01, 0.82, -5.95);
     g.add(kWinFrame);
     const kGlass = makeMesh(new THREE.PlaneGeometry(1.38, 1.22), mats.viewEast, 'Kitchen_WinGlass');
     kGlass.rotation.y = -Math.PI / 2;
     kGlass.position.set(HOUSE.xMax + 0.04, 1.44, -5.95);
     g.add(kGlass);
-    [-6.82, -5.08].forEach((cz, i) => {
-      const c = makeMesh(new THREE.BoxGeometry(0.04, 1.85, 0.22), mats.curtainGreySheer, `Kitchen_Curtain_${i}`);
-      c.position.set(HOUSE.xMax - 0.14, 1.22, cz);
+    // Dark wood center mullion & perimeter frame inside East Kitchen window (kit_4.jpg!)
+    const kWinMulV = makeMesh(new THREE.BoxGeometry(0.08, 1.24, 0.07), mats.darkWood, 'Kitchen_WinMulV');
+    kWinMulV.position.set(HOUSE.xMax + 0.01, 1.44, -5.95);
+    g.add(kWinMulV);
+    const kWinHead = makeMesh(new THREE.BoxGeometry(0.08, 0.06, 1.42), mats.darkWood, 'Kitchen_WinHead');
+    kWinHead.position.set(HOUSE.xMax + 0.01, 2.04, -5.95);
+    g.add(kWinHead);
+    // Black curtain rod spanning above East Kitchen window + gathered sheer grey curtains
+    const kRod = makeMesh(new THREE.CylinderGeometry(0.012, 0.012, 2.06, 10), mats.castIron, 'Kitchen_CurtainRod');
+    kRod.rotation.x = Math.PI / 2;
+    kRod.position.set(HOUSE.xMax - 0.12, 2.16, -5.95);
+    g.add(kRod);
+    [-6.80, -5.10].forEach((cz, i) => {
+      const c = makeMesh(new THREE.BoxGeometry(0.045, 2.02, 0.28), mats.curtainGreySheer, `Kitchen_Curtain_${i}`);
+      c.position.set(HOUSE.xMax - 0.13, 1.15, cz);
       g.add(c);
     });
+    // Windowsill accents: potted green plant, 2 silver candlesticks, white decorative figurine, potted red poinsettia, glowing golden Advent star!
+    const kPlantPot = makeMesh(new THREE.CylinderGeometry(0.055, 0.042, 0.09, 12), mats.fireExRed, 'Kitchen_WinPot_N');
+    kPlantPot.position.set(HOUSE.xMax - 0.05, 0.89, -6.48);
+    g.add(kPlantPot);
+    const kPlantFol = makeMesh(new THREE.DodecahedronGeometry(0.085, 1), mats.plantGreen, 'Kitchen_WinPlant_N');
+    kPlantFol.position.set(HOUSE.xMax - 0.05, 0.99, -6.48);
+    g.add(kPlantFol);
+    [-6.26, -6.14].forEach((cz, i) => {
+      const cs = makeMesh(new THREE.CylinderGeometry(0.008, 0.02, 0.18 + i * 0.04, 8), mats.chrome, `Kitchen_WinCandle_${i}`);
+      cs.position.set(HOUSE.xMax - 0.05, 0.93 + i * 0.02, cz);
+      g.add(cs);
+    });
+    const kPoinPot = makeMesh(new THREE.CylinderGeometry(0.055, 0.042, 0.09, 12), mats.fireExRed, 'Kitchen_PoinsettiaPot');
+    kPoinPot.position.set(HOUSE.xMax - 0.05, 0.89, -5.66);
+    g.add(kPoinPot);
+    const kPoinFlower = makeMesh(new THREE.DodecahedronGeometry(0.08, 1), mats.redCloth, 'Kitchen_Poinsettia');
+    kPoinFlower.position.set(HOUSE.xMax - 0.05, 0.99, -5.66);
+    g.add(kPoinFlower);
     const kStar = makeMesh(new THREE.OctahedronGeometry(0.18, 0), mats.lampGlow, 'Kitchen_AdventStar');
     kStar.scale.set(0.28, 1.0, 1.0);
-    kStar.position.set(HOUSE.xMax - 0.07, 1.24, -5.52);
+    kStar.position.set(HOUSE.xMax - 0.07, 1.24, -5.42);
     g.add(kStar);
 
     // Yellow Utility Corridor East Exterior Side/Back Door (X = +0.85, Z: -9.65..-8.00)
@@ -1135,137 +1165,394 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     furnGroup.add(liv);
   }
 
-  // ==================== 7. MODERN WHITE SWEDISH KITCHEN (3.90 × 4.05 m! Verified vs aud_kitchen_*.jpg) ====================
+  // ==================== 7. MODERN WHITE SWEDISH KITCHEN (3.90 × 4.05 m! Verified vs kit_1..5 & aud_kitchen_1..2) ====================
   {
     const kit = new THREE.Group();
     kit.name = 'Room_ModernWhite_Kitchen';
+    const xWFace = HOUSE.spineX + wT / 2; // +0.51 (inner face of West spine wall)
+    const seamMat = new THREE.MeshStandardMaterial({ color: 0xd0d0cc, roughness: 0.7 });
+    const underCabGlow = new THREE.MeshStandardMaterial({ color: 0xfff3d4, emissive: 0xffd58a, emissiveIntensity: 1.15, roughness: 0.25 });
+    const chairPadMat = new THREE.MeshStandardMaterial({ color: 0xd8d3c8, roughness: 0.9 });
 
-    const kRug = makeMesh(new THREE.BoxGeometry(0.76, 0.008, 2.55), mats.kitchenRug, 'Kitchen_StripedRunner');
-    kRug.position.set(1.48, 0.005, -5.90);
+    // Helper: build a 2-tier Swedish upper shaker cabinet bank (solid shaker doors + illuminated 2x2-pane glass transom doors flush to ceiling!)
+    function addUpperGlassCabinetRun({ parent, xStart, xEnd, zCenter, facingSign, depth, bayCount, prefix }) {
+      // facingSign: +1 = faces +Z (North wall), -1 = faces -Z (South wall)
+      const totalW = xEnd - xStart;
+      const bayW = totalW / bayCount;
+      const midX = (xStart + xEnd) / 2;
+      const faceZ = zCenter + facingSign * (depth / 2);
+
+      // Main white cabinet carcass (Y = 1.44 .. 2.40, flush to ceiling!)
+      const body = makeMesh(new THREE.BoxGeometry(totalW, 0.96, depth), mats.whiteCab, `${prefix}_Body`);
+      body.position.set(midX, 1.92, zCenter);
+      parent.add(body);
+
+      // Warm under-cabinet LED light bar
+      const ledStrip = makeMesh(new THREE.BoxGeometry(totalW - 0.06, 0.015, 0.04), underCabGlow, `${prefix}_UnderLED`);
+      ledStrip.position.set(midX, 1.435, zCenter + facingSign * (depth * 0.22));
+      parent.add(ledStrip);
+
+      // Subtle crown molding trim at top & horizontal divider bar between lower solid doors (1.44..1.98) and upper lit glass doors (1.98..2.38)!
+      const midRail = makeMesh(new THREE.BoxGeometry(totalW + 0.004, 0.028, 0.016), mats.trimWhite, `${prefix}_TierRail`);
+      midRail.position.set(midX, 1.98, faceZ + facingSign * 0.006);
+      parent.add(midRail);
+
+      for (let b = 0; b < bayCount; b++) {
+        const bx = xStart + (b + 0.5) * bayW;
+        // Vertical door gap seam between lower shaker doors
+        if (b > 0) {
+          const seam = makeMesh(new THREE.BoxGeometry(0.008, 0.94, 0.012), seamMat, `${prefix}_Seam_${b}`);
+          seam.position.set(xStart + b * bayW, 1.92, faceZ + facingSign * 0.005);
+          parent.add(seam);
+        }
+        // Small brushed-steel knob on lower shaker door
+        const knob = makeMesh(new THREE.SphereGeometry(0.013, 8, 8), mats.chrome, `${prefix}_Knob_${b}`);
+        knob.position.set(bx + (b % 2 === 0 ? bayW * 0.34 : -bayW * 0.34), 1.54, faceZ + facingSign * 0.018);
+        parent.add(knob);
+
+        // Warmly illuminated 4-pane (2x2 mullion grid!) glass top transom door (Y = 2.00 .. 2.36)!
+        const gW = bayW - 0.065;
+        const gH = 0.33;
+        const gY = 2.18;
+        const litPane = makeMesh(new THREE.BoxGeometry(gW, gH, 0.014), mats.glassCabGlow, `${prefix}_Glass_${b}`);
+        litPane.position.set(bx, gY, faceZ + facingSign * 0.004);
+        parent.add(litPane);
+        // White 2x2 wooden mullion cross dividing each glass transom into 4 crisp panes (kit_2 & aud_kitchen_2!)
+        const mulV = makeMesh(new THREE.BoxGeometry(0.020, gH + 0.01, 0.020), mats.whiteCab, `${prefix}_MulV_${b}`);
+        mulV.position.set(bx, gY, faceZ + facingSign * 0.008);
+        parent.add(mulV);
+        const mulH = makeMesh(new THREE.BoxGeometry(gW + 0.01, 0.020, 0.020), mats.whiteCab, `${prefix}_MulH_${b}`);
+        mulH.position.set(bx, gY, faceZ + facingSign * 0.008);
+        parent.add(mulH);
+      }
+    }
+
+    // Striped Scandinavian woven runner rug along West walkway (kit_1 & kit_2!)
+    const kRug = makeMesh(new THREE.BoxGeometry(0.78, 0.008, 2.55), mats.kitchenRug, 'Kitchen_StripedRunner');
+    kRug.position.set(1.42, 0.005, -5.92);
     kRug.castShadow = false;
     kit.add(kRug);
 
-    // West Tall Cabinet Bank (Z: -6.22..-4.10): Clock pier + Black Wall Oven + Tall White Pantry + Magnet Fridge!
-    const ovenCab = makeMesh(new THREE.BoxGeometry(0.60, 2.24, 2.12), mats.whiteCab, 'Kitchen_TallOvenFridgeBank');
-    ovenCab.position.set(HOUSE.spineX + wT / 2 + 0.30, 1.12, -5.16);
-    kit.add(ovenCab);
-    const wallOven = makeMesh(new THREE.BoxGeometry(0.04, 0.58, 0.58), mats.tvScreen, 'Kitchen_BlackWallOven');
-    wallOven.position.set(HOUSE.spineX + wT / 2 + 0.61, 1.12, -4.66);
-    kit.add(wallOven);
-    const kClock = makeMesh(new THREE.CylinderGeometry(0.14, 0.14, 0.03, 20), mats.greyRug, 'Kitchen_WallClock');
-    kClock.rotation.z = Math.PI / 2;
-    kClock.position.set(HOUSE.spineX + wT / 2 + 0.61, 1.98, -4.24);
-    kit.add(kClock);
+    // Warm oak threshold strip across the Blue Laundry doorway (kit_5.jpg!)
+    const launThresh = makeMesh(new THREE.BoxGeometry(0.14, 0.012, 0.85), mats.oakWood, 'Kitchen_LaundryThreshold');
+    launThresh.position.set(HOUSE.spineX, 0.006, -6.825);
+    launThresh.castShadow = false;
+    kit.add(launThresh);
 
-    // Colorful fridge magnets on tall white fridge section (Z: -6.18..-5.58)
-    const magColors = [0xd93838, 0x2e73b8, 0xe6bc2e, 0x398c4a, 0x1e2024];
-    for (let m = 0; m < 10; m++) {
+    // --- 7a. WEST WALL TALL APPLIANCE & CABINET BANK (aud_kitchen_1.jpg & kit_3.jpg!) ---
+    // 1. SW Wall Pier (Z: -4.48..-4.03): Round Grey Wall Clock + Hanging White Wall Calendar/Clipboard (cleanly centered!)
+    const kClock = makeMesh(new THREE.CylinderGeometry(0.125, 0.125, 0.032, 22), mats.greyRug, 'Kitchen_WallClockRim');
+    kClock.rotation.z = Math.PI / 2;
+    kClock.position.set(xWFace + 0.02, 1.94, -4.25);
+    kit.add(kClock);
+    const kClockFace = makeMesh(new THREE.CylinderGeometry(0.102, 0.102, 0.036, 20), mats.doorWhite, 'Kitchen_WallClockFace');
+    kClockFace.rotation.z = Math.PI / 2;
+    kClockFace.position.set(xWFace + 0.022, 1.94, -4.25);
+    kit.add(kClockFace);
+    const kCal = makeMesh(new THREE.BoxGeometry(0.016, 0.42, 0.25), mats.doorWhite, 'Kitchen_WallCalendar');
+    kCal.position.set(xWFace + 0.012, 1.38, -4.25);
+    kit.add(kCal);
+    const kCalBar = makeMesh(new THREE.BoxGeometry(0.024, 0.032, 0.27), mats.oakWood, 'Kitchen_CalendarBar');
+    kCalBar.position.set(xWFace + 0.016, 1.17, -4.25);
+    kit.add(kCalBar);
+
+    // 2. Built-in Black Wall Oven Tower (Z: -5.10..-4.48, floor-to-ceiling white shaker cabinet!)
+    const ovenTower = makeMesh(new THREE.BoxGeometry(0.60, 2.38, 0.62), mats.whiteCab, 'Kitchen_OvenTower');
+    ovenTower.position.set(xWFace + 0.30, 1.19, -4.79);
+    kit.add(ovenTower);
+    const wallOven = makeMesh(new THREE.BoxGeometry(0.04, 0.58, 0.58), mats.tvScreen, 'Kitchen_BlackWallOven');
+    wallOven.position.set(xWFace + 0.61, 1.12, -4.79);
+    kit.add(wallOven);
+    const ovenHandle = makeMesh(new THREE.BoxGeometry(0.03, 0.02, 0.48), mats.chrome, 'Kitchen_OvenHandle');
+    ovenHandle.position.set(xWFace + 0.64, 1.34, -4.79);
+    kit.add(ovenHandle);
+    const ovenLed = makeMesh(new THREE.BoxGeometry(0.01, 0.03, 0.08), mats.nibeLedBlue, 'Kitchen_OvenClockLED');
+    ovenLed.position.set(xWFace + 0.632, 1.385, -4.79);
+    kit.add(ovenLed);
+    // Two lower drawers with brushed-steel bar pulls beneath wall oven (aud_kitchen_1!)
+    [0.24, 0.58].forEach((dy, di) => {
+      const pull = makeMesh(new THREE.BoxGeometry(0.026, 0.014, 0.16), mats.chrome, `Kitchen_OvenDrawerPull_${di}`);
+      pull.position.set(xWFace + 0.615, dy + 0.12, -4.79);
+      kit.add(pull);
+      const dSeam = makeMesh(new THREE.BoxGeometry(0.008, 0.008, 0.60), seamMat, `Kitchen_OvenDrawerSeam_${di}`);
+      dSeam.position.set(xWFace + 0.602, dy + 0.19, -4.79);
+      kit.add(dSeam);
+    });
+
+    // 3. Tall White Pantry Cabinet (Z: -5.70..-5.10)
+    const pantryTower = makeMesh(new THREE.BoxGeometry(0.60, 2.38, 0.60), mats.whiteCab, 'Kitchen_PantryTower');
+    pantryTower.position.set(xWFace + 0.30, 1.19, -5.40);
+    kit.add(pantryTower);
+    const pantrySeam = makeMesh(new THREE.BoxGeometry(0.01, 2.36, 0.01), seamMat, 'Kitchen_PantrySeam');
+    pantrySeam.position.set(xWFace + 0.602, 1.19, -5.10);
+    kit.add(pantrySeam);
+    [0.44, 0.78, 1.48].forEach((hy, hi) => {
+      const h = makeMesh(new THREE.BoxGeometry(0.025, 0.014, 0.12), mats.chrome, `Kitchen_PantryPull_${hi}`);
+      h.position.set(xWFace + 0.614, hy, -5.40);
+      kit.add(h);
+    });
+
+    // 4. Tall White Magnet-Covered Fridge (Z: -6.32..-5.72, slightly proud depth 0.64 m!)
+    const fridge = makeMesh(new THREE.BoxGeometry(0.64, 2.04, 0.60), mats.porcelain, 'Kitchen_TallWhiteFridge');
+    fridge.position.set(xWFace + 0.32, 1.02, -6.02);
+    kit.add(fridge);
+    const fridgeTopCab = makeMesh(new THREE.BoxGeometry(0.60, 0.34, 0.60), mats.whiteCab, 'Kitchen_OverFridgeCab');
+    fridgeTopCab.position.set(xWFace + 0.30, 2.21, -6.02);
+    kit.add(fridgeTopCab);
+    const magColors = [0xd93838, 0x2e73b8, 0xe6bc2e, 0x398c4a, 0x1e2024, 0xe07a32, 0xf2ece1];
+    for (let m = 0; m < 18; m++) {
       const mag = makeMesh(
-        new THREE.BoxGeometry(0.01, 0.055, 0.065),
+        new THREE.BoxGeometry(0.01, 0.048 + (m % 3) * 0.018, 0.055 + (m % 2) * 0.025),
         new THREE.MeshStandardMaterial({ color: magColors[m % magColors.length], roughness: 0.5 }),
         `Fridge_Magnet_${m}`
       );
-      mag.position.set(HOUSE.spineX + wT / 2 + 0.61, 1.18 + (m % 4) * 0.18, -5.68 - Math.floor(m / 4) * 0.16);
+      mag.position.set(xWFace + 0.646, 0.96 + (m % 6) * 0.16, -5.80 - Math.floor(m / 6) * 0.19);
       tagClutter(mag);
       kit.add(mag);
     }
 
-    // North Full Kitchen Run (Z = -8.00, X: +0.52 .. +4.32): Base Cabs, Dark Counter, Double Apron Sink, Cooktop, White Chimney Hood & Lit Glass Uppers!
-    const kBaseN = makeMesh(new THREE.BoxGeometry(3.78, 0.86, 0.62), mats.whiteCab, 'Kitchen_NorthBaseCabs');
-    kBaseN.position.set(2.43, 0.43, NORTH.zKitN + 0.31);
+    // --- 7b. NORTH FULL KITCHEN RUN (Z = -8.00, X: +0.52 .. +4.32, kit_1, kit_2, kit_4, kit_5!) ---
+    // Glossy white subway-tile backsplash along entire North wall (attached to wallsExterior.north!)
+    const backN = makeMesh(new THREE.PlaneGeometry(3.82, 0.58), mats.wallBathTile, 'Kitchen_Backsplash_North');
+    backN.position.set(2.43, 1.18, NORTH.zKitN + 0.012);
+    wallsExterior.north.add(backN);
+    const backHood = makeMesh(new THREE.PlaneGeometry(0.84, 0.96), mats.wallBathTile, 'Kitchen_Backsplash_Hood');
+    backHood.position.set(3.12, 1.92, NORTH.zKitN + 0.012);
+    wallsExterior.north.add(backHood);
+
+    // Base cabinets + recessed toe-kick + dark charcoal countertop
+    const kBaseN = makeMesh(new THREE.BoxGeometry(3.80, 0.78, 0.60), mats.whiteCab, 'Kitchen_NorthBaseCabs');
+    kBaseN.position.set(2.42, 0.47, NORTH.zKitN + 0.30);
     kit.add(kBaseN);
-    const kCounterN = makeMesh(new THREE.BoxGeometry(3.80, 0.04, 0.64), mats.counterDark, 'Kitchen_NorthCounter');
-    kCounterN.position.set(2.43, 0.88, NORTH.zKitN + 0.32);
+    const kKickN = makeMesh(new THREE.BoxGeometry(3.78, 0.08, 0.54), mats.counterDark, 'Kitchen_NorthToeKick');
+    kKickN.position.set(2.42, 0.04, NORTH.zKitN + 0.27);
+    kit.add(kKickN);
+    const kCounterN = makeMesh(new THREE.BoxGeometry(3.82, 0.04, 0.64), mats.counterDark, 'Kitchen_NorthCounter');
+    kCounterN.position.set(2.42, 0.88, NORTH.zKitN + 0.32);
     kit.add(kCounterN);
 
-    // Double white ceramic apron-front farmhouse sink (raised lip proud of dark counter — zero z-fighting!)
-    const kSink = makeMesh(new THREE.BoxGeometry(0.84, 0.23, 0.58), mats.porcelain, 'Kitchen_DoubleApronSink');
-    kSink.position.set(1.94, 0.815, NORTH.zKitN + 0.375);
-    kit.add(kSink);
-    const kBasinL = makeMesh(new THREE.BoxGeometry(0.35, 0.015, 0.42), mats.hallRug, 'Kitchen_SinkBasinL');
-    kBasinL.position.set(1.74, 0.932, NORTH.zKitN + 0.375);
-    kit.add(kBasinL);
-    const kBasinR = makeMesh(new THREE.BoxGeometry(0.35, 0.015, 0.42), mats.hallRug, 'Kitchen_SinkBasinR');
-    kBasinR.position.set(2.14, 0.932, NORTH.zKitN + 0.375);
-    kit.add(kBasinR);
-    const kFaucet = makeMesh(new THREE.CylinderGeometry(0.012, 0.014, 0.30, 10), mats.chrome, 'Kitchen_Faucet');
-    kFaucet.position.set(1.94, 1.04, NORTH.zKitN + 0.12);
-    kit.add(kFaucet);
-
-    // Black induction cooktop + White curved chimney range hood + microwave
-    const cooktop = makeMesh(new THREE.BoxGeometry(0.68, 0.015, 0.52), mats.tvScreen, 'Kitchen_InductionCooktop');
-    cooktop.position.set(3.26, 0.908, NORTH.zKitN + 0.32);
-    kit.add(cooktop);
-    const hoodBase = makeMesh(new THREE.ConeGeometry(0.38, 0.24, 18), mats.whiteCab, 'Kitchen_ChimneyHoodBell');
-    hoodBase.position.set(3.26, 1.62, NORTH.zKitN + 0.28);
-    kit.add(hoodBase);
-    const hoodFlue = makeMesh(new THREE.CylinderGeometry(0.11, 0.12, 0.72, 14), mats.whiteCab, 'Kitchen_ChimneyFlue');
-    hoodFlue.position.set(3.26, 2.06, NORTH.zKitN + 0.24);
-    kit.add(hoodFlue);
-    const micro = makeMesh(new THREE.BoxGeometry(0.46, 0.28, 0.34), mats.whiteCab, 'Kitchen_Microwave');
-    micro.position.set(3.98, 1.04, NORTH.zKitN + 0.26);
-    kit.add(micro);
-
-    // Illuminated Glass-Front Upper Cabinets flanking range hood on North wall (attached to North exterior wall!)
-    [
-      [1.72, 1.88, 2.30], [3.94, 1.88, 0.74],
-    ].forEach(([ux, uy, uw], i) => {
-      const upCab = makeMesh(new THREE.BoxGeometry(uw, 0.92, 0.36), mats.whiteCab, `Kitchen_UpperCabN_${i}`);
-      upCab.position.set(ux, uy, NORTH.zKitN + 0.18);
-      wallsExterior.north.add(upCab);
-      const upGlass = makeMesh(new THREE.BoxGeometry(uw - 0.10, 0.28, 0.02), mats.glassCabGlow, `Kitchen_LitGlassN_${i}`);
-      upGlass.position.set(ux, uy + 0.26, NORTH.zKitN + 0.37);
-      wallsExterior.north.add(upGlass);
+    // Integrated White Dishwasher right beside Laundry doorway (X: 0.54..1.12, kit_5.jpg!)
+    const dwHandle = makeMesh(new THREE.BoxGeometry(0.24, 0.032, 0.02), mats.castIron, 'Kitchen_DishwasherGrip');
+    dwHandle.position.set(0.83, 0.77, NORTH.zKitN + 0.605);
+    kit.add(dwHandle);
+    // Vertical cabinet seams & horizontal shaker drawer pulls along North base cabinets (kit_1 & kit_2!)
+    [1.13, 1.99, 2.75, 3.55].forEach((sx, i) => {
+      const seam = makeMesh(new THREE.BoxGeometry(0.008, 0.76, 0.01), seamMat, `Kitchen_BaseSeamN_${i}`);
+      seam.position.set(sx, 0.47, NORTH.zKitN + 0.602);
+      kit.add(seam);
+    });
+    [2.37, 3.15, 3.93].forEach((dx, bi) => {
+      [0.24, 0.52, 0.76].forEach((dy, di) => {
+        const pull = makeMesh(new THREE.BoxGeometry(0.14, 0.014, 0.024), mats.chrome, `Kitchen_BasePullN_${bi}_${di}`);
+        pull.position.set(dx, dy, NORTH.zKitN + 0.614);
+        kit.add(pull);
+      });
     });
 
-    // South Sideboard Bank (against Foyer wall, Z = -3.95, X: +1.72 .. +4.30)
-    const kBaseS = makeMesh(new THREE.BoxGeometry(2.54, 0.86, 0.42), mats.whiteCab, 'Kitchen_SouthSideboard');
-    kBaseS.position.set(3.02, 0.43, NORTH.zFoyerN - 0.28);
+    // Double white ceramic apron-front farmhouse sink (X: 1.14..1.98, raised lip proud of dark counter — zero z-fighting!)
+    const kSink = makeMesh(new THREE.BoxGeometry(0.84, 0.23, 0.58), mats.porcelain, 'Kitchen_DoubleApronSink');
+    kSink.position.set(1.56, 0.815, NORTH.zKitN + 0.375);
+    kit.add(kSink);
+    const kBasinL = makeMesh(new THREE.BoxGeometry(0.35, 0.015, 0.42), mats.hallRug, 'Kitchen_SinkBasinL');
+    kBasinL.position.set(1.36, 0.932, NORTH.zKitN + 0.375);
+    kit.add(kBasinL);
+    const kBasinR = makeMesh(new THREE.BoxGeometry(0.35, 0.015, 0.42), mats.hallRug, 'Kitchen_SinkBasinR');
+    kBasinR.position.set(1.76, 0.932, NORTH.zKitN + 0.375);
+    kit.add(kBasinR);
+    const kFaucet = makeMesh(new THREE.CylinderGeometry(0.012, 0.014, 0.30, 10), mats.chrome, 'Kitchen_Faucet');
+    kFaucet.position.set(1.56, 1.04, NORTH.zKitN + 0.12);
+    kit.add(kFaucet);
+
+    // Countertop electric kettle + stainless toaster between sink & cooktop (kit_1 & kit_2!)
+    const kettle = makeMesh(new THREE.CylinderGeometry(0.07, 0.085, 0.22, 14), mats.stainless, 'Kitchen_Kettle');
+    kettle.position.set(2.46, 1.01, NORTH.zKitN + 0.24);
+    tagClutter(kettle);
+    kit.add(kettle);
+    const toaster = makeMesh(new THREE.BoxGeometry(0.24, 0.16, 0.15), mats.castIron, 'Kitchen_Toaster');
+    toaster.position.set(2.22, 0.98, NORTH.zKitN + 0.24);
+    tagClutter(toaster);
+    kit.add(toaster);
+
+    // Black 4-zone induction cooktop + White curved chimney range hood + white corner microwave (kit_1, kit_2, kit_4!)
+    const cooktop = makeMesh(new THREE.BoxGeometry(0.72, 0.015, 0.52), mats.tvScreen, 'Kitchen_InductionCooktop');
+    cooktop.position.set(3.12, 0.908, NORTH.zKitN + 0.32);
+    kit.add(cooktop);
+    const hoodBase = makeMesh(new THREE.ConeGeometry(0.38, 0.24, 18), mats.whiteCab, 'Kitchen_ChimneyHoodBell');
+    hoodBase.position.set(3.12, 1.64, NORTH.zKitN + 0.28);
+    wallsExterior.north.add(hoodBase);
+    const hoodFlue = makeMesh(new THREE.BoxGeometry(0.24, 0.72, 0.22), mats.whiteCab, 'Kitchen_ChimneyFlue');
+    hoodFlue.position.set(3.12, 2.06, NORTH.zKitN + 0.20);
+    wallsExterior.north.add(hoodFlue);
+
+    const micro = makeMesh(new THREE.BoxGeometry(0.48, 0.28, 0.34), mats.whiteCab, 'Kitchen_Microwave');
+    micro.position.set(3.96, 1.04, NORTH.zKitN + 0.25);
+    kit.add(micro);
+    const microGlass = makeMesh(new THREE.BoxGeometry(0.30, 0.20, 0.015), mats.tvScreen, 'Kitchen_MicrowaveWindow');
+    microGlass.position.set(3.91, 1.04, NORTH.zKitN + 0.422);
+    kit.add(microGlass);
+
+    // Signature 2-Tier Upper Shaker Cabinets with Illuminated 2x2-Pane Glass Transoms (5 bays West + 2 bays East of hood!)
+    addUpperGlassCabinetRun({
+      parent: wallsExterior.north, xStart: 0.54, xEnd: 2.70, zCenter: NORTH.zKitN + 0.18,
+      facingSign: 1, depth: 0.36, bayCount: 5, prefix: 'Kitchen_UpN_West',
+    });
+    addUpperGlassCabinetRun({
+      parent: wallsExterior.north, xStart: 3.54, xEnd: 4.32, zCenter: NORTH.zKitN + 0.18,
+      facingSign: 1, depth: 0.36, bayCount: 2, prefix: 'Kitchen_UpN_East',
+    });
+
+    // --- 7c. SOUTH WALL SIDEBOARD & 6-BAY LIT GLASS UPPER CABINETS (aud_kitchen_2.jpg!) ---
+    const backS = makeMesh(new THREE.PlaneGeometry(2.70, 0.58), mats.wallBathTile, 'Kitchen_Backsplash_South');
+    backS.rotation.y = Math.PI;
+    backS.position.set(2.97, 1.18, NORTH.zFoyerN - wT / 2 - 0.008);
+    kit.add(backS);
+
+    const kBaseS = makeMesh(new THREE.BoxGeometry(2.68, 0.78, 0.42), mats.whiteCab, 'Kitchen_SouthSideboard');
+    kBaseS.position.set(2.97, 0.47, NORTH.zFoyerN - 0.27);
     kit.add(kBaseS);
-    const kCounterS = makeMesh(new THREE.BoxGeometry(2.56, 0.04, 0.44), mats.counterDark, 'Kitchen_SouthCounter');
-    kCounterS.position.set(3.02, 0.88, NORTH.zFoyerN - 0.28);
+    const kKickS = makeMesh(new THREE.BoxGeometry(2.66, 0.08, 0.36), mats.counterDark, 'Kitchen_SouthToeKick');
+    kKickS.position.set(2.97, 0.04, NORTH.zFoyerN - 0.24);
+    kit.add(kKickS);
+    const kCounterS = makeMesh(new THREE.BoxGeometry(2.70, 0.04, 0.44), mats.counterDark, 'Kitchen_SouthCounter');
+    kCounterS.position.set(2.97, 0.88, NORTH.zFoyerN - 0.28);
     kit.add(kCounterS);
-    const kUpS = makeMesh(new THREE.BoxGeometry(2.52, 0.92, 0.34), mats.whiteCab, 'Kitchen_SouthUpperCabs');
-    kUpS.position.set(3.02, 1.88, NORTH.zFoyerN - 0.24);
-    kit.add(kUpS);
-    const kUpGlassS = makeMesh(new THREE.BoxGeometry(2.40, 0.28, 0.02), mats.glassCabGlow, 'Kitchen_SouthLitGlass');
-    kUpGlassS.position.set(3.02, 2.14, NORTH.zFoyerN - 0.42);
-    kit.add(kUpGlassS);
-    [2.68, 2.86].forEach((sx, i) => {
-      const sn = makeMesh(new THREE.ConeGeometry(0.05, 0.20, 10), mats.fireExRed, `Kitchen_Santa_${i}`);
-      sn.position.set(sx, 1.00, NORTH.zFoyerN - 0.28);
+    // Sideboard cupboard seams & knobs
+    for (let b = 0; b < 6; b++) {
+      const bx = 1.63 + (b + 0.5) * (2.68 / 6);
+      if (b > 0) {
+        const seam = makeMesh(new THREE.BoxGeometry(0.008, 0.76, 0.01), seamMat, `Kitchen_SideSeam_${b}`);
+        seam.position.set(1.63 + b * (2.68 / 6), 0.47, NORTH.zFoyerN - 0.482);
+        kit.add(seam);
+      }
+      const kn = makeMesh(new THREE.SphereGeometry(0.013, 8, 8), mats.chrome, `Kitchen_SideKnob_${b}`);
+      kn.position.set(bx + (b % 2 === 0 ? 0.14 : -0.14), 0.78, NORTH.zFoyerN - 0.495);
+      kit.add(kn);
+    }
+
+    // 6-Bay 2-Tier Upper Shaker Cabinets with Warmly Lit 2x2-Pane Glass Transoms (aud_kitchen_2.jpg!)
+    addUpperGlassCabinetRun({
+      parent: kit, xStart: 1.63, xEnd: 4.31, zCenter: NORTH.zFoyerN - 0.24,
+      facingSign: -1, depth: 0.34, bayCount: 6, prefix: 'Kitchen_UpS',
+    });
+
+    // South Countertop Accents: potted plant, two red Christmas Santas, pastel sticky notes! (aud_kitchen_2.jpg!)
+    const sPot = makeMesh(new THREE.CylinderGeometry(0.075, 0.06, 0.10, 12), mats.porcelain, 'Kitchen_SouthPlantPot');
+    sPot.position.set(3.48, 0.95, NORTH.zFoyerN - 0.28);
+    tagClutter(sPot);
+    kit.add(sPot);
+    const sPlant = makeMesh(new THREE.DodecahedronGeometry(0.095, 1), mats.plantGreen, 'Kitchen_SouthPlant');
+    sPlant.position.set(3.48, 1.06, NORTH.zFoyerN - 0.28);
+    tagClutter(sPlant);
+    kit.add(sPlant);
+    [2.98, 3.16].forEach((sx, i) => {
+      const sn = makeMesh(new THREE.ConeGeometry(0.055, 0.22, 10), mats.fireExRed, `Kitchen_Santa_${i}`);
+      sn.position.set(sx, 1.01, NORTH.zFoyerN - 0.28);
       tagClutter(sn);
       kit.add(sn);
     });
+    const noteCols = [0xf7e36d, 0xf29eb5, 0x9bd6f2];
+    noteCols.forEach((nc, i) => {
+      const note = makeMesh(new THREE.BoxGeometry(0.09, 0.004, 0.09), new THREE.MeshStandardMaterial({ color: nc, roughness: 0.85 }), `Kitchen_StickyNote_${i}`);
+      note.position.set(2.05 + i * 0.13, 0.903, NORTH.zFoyerN - 0.26 + (i % 2) * 0.08);
+      note.rotation.y = (i - 1) * 0.25;
+      tagClutter(note);
+      kit.add(note);
+    });
 
-    // Warm Oak Kitchen Dining Table + Festive Red Runner + 4 Four-Legged Oak Chairs in front of East Window!
-    const kTbl = makeMesh(new THREE.BoxGeometry(1.52, 0.036, 0.86), mats.oakWood, 'Kitchen_OakTable');
-    kTbl.position.set(3.22, 0.74, -5.95);
+    // --- 7d. OAK KITCHEN DINING TABLE, 5 SLATTED-BACK CHAIRS, ADVENT CANDLESTICK & CEILING PENDANT (kit_1, kit_4!) ---
+    const kTbl = makeMesh(new THREE.BoxGeometry(1.56, 0.038, 0.88), mats.oakWood, 'Kitchen_OakTable');
+    kTbl.position.set(3.38, 0.74, -5.95);
     kit.add(kTbl);
-    const kRunner = makeMesh(new THREE.BoxGeometry(1.42, 0.008, 0.28), mats.redCloth, 'Kitchen_RedRunner');
-    kRunner.position.set(3.22, 0.762, -5.95);
+    // Crimson-red runner + 4 crisp white rectangular placemats! (kit_1 & kit_4!)
+    const kRunner = makeMesh(new THREE.BoxGeometry(1.48, 0.006, 0.28), mats.redCloth, 'Kitchen_RedRunner');
+    kRunner.position.set(3.38, 0.762, -5.95);
     kit.add(kRunner);
-    [[2.54, -6.30], [3.90, -6.30], [2.54, -5.60], [3.90, -5.60]].forEach(([lx, lz], i) => {
-      const l = makeMesh(new THREE.BoxGeometry(0.05, 0.73, 0.05), mats.oakWood, `KTbl_Leg_${i}`);
+    [[2.98, -6.22], [3.68, -6.22], [2.98, -5.68], [3.68, -5.68]].forEach(([px, pz], i) => {
+      const pm = makeMesh(new THREE.BoxGeometry(0.42, 0.005, 0.28), mats.doorWhite, `Kitchen_Placemat_${i}`);
+      pm.position.set(px, 0.761, pz);
+      kit.add(pm);
+    });
+    // Brass 4-candle Advent candlestick + silver laptop + serving tray on table (kit_4.jpg!)
+    const advBase = makeMesh(new THREE.BoxGeometry(0.06, 0.025, 0.24), mats.brass, 'Kitchen_AdventCandleBase');
+    advBase.position.set(3.84, 0.775, -5.95);
+    tagClutter(advBase);
+    kit.add(advBase);
+    for (let c = 0; c < 4; c++) {
+      const candle = makeMesh(new THREE.CylinderGeometry(0.011, 0.011, 0.14, 8), mats.doorWhite, `Kitchen_AdventCandle_${c}`);
+      candle.position.set(3.84, 0.855, -6.04 + c * 0.06);
+      tagClutter(candle);
+      kit.add(candle);
+    }
+    const laptop = makeMesh(new THREE.BoxGeometry(0.32, 0.014, 0.22), mats.stainless, 'Kitchen_TableLaptop');
+    laptop.position.set(3.42, 0.769, -6.18);
+    tagClutter(laptop);
+    kit.add(laptop);
+
+    [[2.66, -6.32], [4.08, -6.32], [2.66, -5.58], [4.08, -5.58]].forEach(([lx, lz], i) => {
+      const l = makeMesh(new THREE.BoxGeometry(0.055, 0.73, 0.055), mats.oakWood, `KTbl_Leg_${i}`);
       l.position.set(lx, 0.365, lz);
       kit.add(l);
     });
-    [[2.86, -6.50, 0], [3.56, -6.50, 0], [2.86, -5.40, Math.PI], [3.56, -5.40, Math.PI]].forEach(([cx, cz, ry], i) => {
+
+    // 5 Solid Oak Slatted-Back Dining Chairs with Light Beige Cushioned Seats (2 North, 2 South, 1 West head — kit_1 & kit_2!)
+    [
+      [3.02, -6.52, 0], [3.70, -6.52, 0],
+      [3.02, -5.38, Math.PI], [3.70, -5.38, Math.PI],
+      [2.44, -5.95, Math.PI / 2],
+    ].forEach(([cx, cz, ry], i) => {
       const ch = new THREE.Group();
       ch.position.set(cx, 0, cz);
       ch.rotation.y = ry;
-      const s = makeMesh(new THREE.BoxGeometry(0.40, 0.035, 0.40), mats.oakWood, `KCh_S${i}`);
+      const s = makeMesh(new THREE.BoxGeometry(0.42, 0.036, 0.41), mats.oakWood, `KCh_S${i}`);
       s.position.y = 0.45;
       ch.add(s);
-      [[-0.17, -0.17], [0.17, -0.17], [-0.17, 0.17], [0.17, 0.17]].forEach(([lx, lz], li) => {
-        const leg = makeMesh(new THREE.CylinderGeometry(0.015, 0.012, 0.44, 8), mats.oakWood, `KCh_L${i}_${li}`);
+      const pad = makeMesh(new THREE.BoxGeometry(0.38, 0.025, 0.37), chairPadMat, `KCh_Pad${i}`);
+      pad.position.y = 0.48;
+      ch.add(pad);
+      [[-0.18, -0.17], [0.18, -0.17], [-0.18, 0.17], [0.18, 0.17]].forEach(([lx, lz], li) => {
+        const leg = makeMesh(new THREE.CylinderGeometry(0.016, 0.013, 0.44, 8), mats.oakWood, `KCh_L${i}_${li}`);
         leg.position.set(lx, 0.22, lz);
         ch.add(leg);
       });
-      const b = makeMesh(new THREE.BoxGeometry(0.38, 0.46, 0.035), mats.oakWood, `KCh_B${i}`);
-      b.position.set(0, 0.70, -0.18);
-      ch.add(b);
+      // Two side stiles + top rail + 4 vertical slats!
+      [-0.18, 0.18].forEach((sx, si) => {
+        const stile = makeMesh(new THREE.BoxGeometry(0.032, 0.48, 0.032), mats.oakWood, `KCh_Stile${i}_${si}`);
+        stile.position.set(sx, 0.70, -0.18);
+        ch.add(stile);
+      });
+      const topRail = makeMesh(new THREE.BoxGeometry(0.40, 0.055, 0.035), mats.oakWood, `KCh_Top${i}`);
+      topRail.position.set(0, 0.92, -0.18);
+      ch.add(topRail);
+      for (let sl = -1.5; sl <= 1.5; sl += 1) {
+        const slat = makeMesh(new THREE.BoxGeometry(0.028, 0.38, 0.016), mats.oakWood, `KCh_Slat${i}_${sl}`);
+        slat.position.set(sl * 0.085, 0.69, -0.18);
+        ch.add(slat);
+      }
       kit.add(ch);
+    });
+
+    // Hanging Scandinavian White Pendant Lamp over Kitchen Table + Recessed Ceiling Spotlights (attached to ceilingGroup!)
+    const kPend = new THREE.Group();
+    kPend.name = 'Kitchen_TablePendantLamp';
+    kPend.position.set(3.38, H, -5.95);
+    const pBox = makeMesh(new THREE.BoxGeometry(0.09, 0.06, 0.12), mats.hallRug, 'KPend_JunctionBox');
+    pBox.position.y = -0.03;
+    kPend.add(pBox);
+    const pCord = makeMesh(new THREE.CylinderGeometry(0.005, 0.005, 0.78, 8), mats.trimWhite, 'KPend_Cord');
+    pCord.position.y = -0.42;
+    kPend.add(pCord);
+    const pShade = makeMesh(new THREE.ConeGeometry(0.22, 0.24, 20), mats.porcelain, 'KPend_WhiteShade');
+    pShade.position.y = -0.88;
+    kPend.add(pShade);
+    const pBulb = makeMesh(new THREE.SphereGeometry(0.05, 10, 8), mats.lampGlow, 'KPend_Bulb');
+    pBulb.position.y = -0.96;
+    kPend.add(pBulb);
+    ceilingGroup.add(kPend);
+
+    [[1.45, -7.05], [2.75, -7.05], [1.45, -5.05], [2.75, -5.05]].forEach(([sx, sz], i) => {
+      const spot = makeMesh(new THREE.CylinderGeometry(0.045, 0.045, 0.012, 12), mats.lampGlow, `Kitchen_CeilingSpot_${i}`);
+      spot.position.set(sx, H - 0.006, sz);
+      ceilingGroup.add(spot);
     });
 
     furnGroup.add(kit);
