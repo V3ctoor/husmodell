@@ -1,0 +1,20 @@
+# Dependencies
+node_modules/
+
+# Private walkthrough videos (never publish!)
+*.MP4
+*.mp4
+*.MOV
+*.mov
+*.avi
+*.mkv
+
+# Legacy single-room export artifacts (full house_model.* is published)
+room_model.glb
+room_model.obj
+room_model.mtl
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.log

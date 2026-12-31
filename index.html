@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Villa #45 Complete 3D House & Garden — In & Out</title>
+  <style>
+    :root {
+      --bg: #12171f;
+      --panel: rgba(15, 20, 28, 0.88);
+      --panel-border: rgba(255, 255, 255, 0.12);
+      --text: #eef2f8;
+      --muted: #98a4b5;
+      --accent: #60a5fa;
+      --accent-bg: rgba(96, 165, 250, 0.24);
+      --chip: rgba(255, 255, 255, 0.065);
+      --chip-hover: rgba(255, 255, 255, 0.14);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    #canvas-wrap { position: fixed; inset: 0; }
+    #label-layer { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+    .dim-label {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      background: rgba(12, 17, 24, 0.86);
+      color: #f3f7ff;
+      border: 1px solid rgba(96, 165, 250, 0.58);
+      border-radius: 6px;
+      padding: 2px 7px;
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      white-space: nowrap;
+      backdrop-filter: blur(6px);
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+    }
+    .room-label {
+      border-color: rgba(251, 191, 36, 0.58);
+      color: #fef3c7;
+    }
+
+    .hud {
+      position: fixed;
+      top: 10px;
+      left: 10px;
+      width: 304px;
+      max-height: calc(100vh - 20px);
+      overflow-y: auto;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 14px;
+      padding: 11px 12px;
+      backdrop-filter: blur(14px);
+      box-shadow: 0 12px 36px rgba(0, 0, 0, 0.48);
+      z-index: 10;
+      transition: transform 0.24s ease, opacity 0.24s ease;
+    }
+    .hud.collapsed {
+      transform: translateX(-330px);
+      opacity: 0;
+      pointer-events: none;
+    }
+    .hud-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 6px;
+    }
+    .hud-title { font-size: 14.5px; font-weight: 700; letter-spacing: -0.01em; }
+    .hud-sub { font-size: 10.2px; color: var(--muted); margin-top: 1px; }
+    .icon-btn {
+      background: var(--chip);
+      border: 1px solid var(--panel-border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 3px 8px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .icon-btn:hover { background: var(--chip-hover); }
+
+    #show-hud-btn {
+      position: fixed;
+      top: 10px;
+      left: 10px;
+      z-index: 9;
+      display: none;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      color: var(--text);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      backdrop-filter: blur(12px);
+    }
+    #show-hud-btn.visible { display: block; }
+
+    .section {
+      margin-top: 8px;
+      padding-top: 7px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .section-title {
+      font-size: 9.2px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin-bottom: 5px;
+    }
+    .preset-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+    }
+    .btn {
+      background: var(--chip);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      border-radius: 6.5px;
+      padding: 5px 6.5px;
+      font-size: 10.5px;
+      font-weight: 500;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.13s ease;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .btn:hover { background: var(--chip-hover); border-color: rgba(255, 255, 255, 0.22); }
+    .btn.active {
+      background: var(--accent-bg);
+      border-color: var(--accent);
+      color: #dbeafe;
+      font-weight: 600;
+    }
+    .btn-row { display: flex; gap: 4px; }
+    .btn-row .btn { flex: 1; text-align: center; padding: 5px 3px; }
+
+    .toggle-list {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 4px;
+    }
+    .toggle-item {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      font-size: 10.2px;
+      color: var(--text);
+      background: var(--chip);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 6.5px;
+      padding: 4.5px 5.5px;
+      cursor: pointer;
+      user-select: none;
+    }
+    .toggle-item input { accent-color: var(--accent); cursor: pointer; }
+
+    .specs-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4.5px;
+      font-size: 10.4px;
+    }
+    .spec-box {
+      background: rgba(255, 255, 255, 0.045);
+      border-radius: 6.5px;
+      padding: 4px 7px;
+    }
+    .spec-k { color: var(--muted); font-size: 8.8px; }
+    .spec-v { font-weight: 600; margin-top: 1px; }
+
+    .download-row { display: flex; gap: 6px; margin-top: 3px; }
+    .dl-link {
+      flex: 1;
+      display: inline-block;
+      text-align: center;
+      text-decoration: none;
+      background: rgba(96, 165, 250, 0.16);
+      border: 1px solid rgba(96, 165, 250, 0.45);
+      color: #cfe4ff;
+      border-radius: 7.5px;
+      padding: 5.5px 5px;
+      font-size: 10.8px;
+      font-weight: 600;
+      transition: background 0.15s;
+    }
+    .dl-link:hover { background: rgba(96, 165, 250, 0.30); }
+
+    .bottom-hint {
+      position: fixed;
+      right: 12px;
+      bottom: 12px;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 9px;
+      padding: 6px 11px;
+      font-size: 10.8px;
+      color: var(--muted);
+      backdrop-filter: blur(10px);
+      z-index: 8;
+    }
+    .bottom-hint strong { color: var(--text); }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.js",
+        "three/addons/": "./vendor/three/addons/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="canvas-wrap"></div>
+  <div id="label-layer"></div>
+
+  <button id="show-hud-btn">Show Controls</button>
+
+  <aside class="hud" id="hud">
+    <div class="hud-header">
+      <div>
+        <div class="hud-title">Villa #45 — House & Garden</div>
+        <div class="hud-sub">Interactive 3D House &amp; Garden</div>
+      </div>
+      <button class="icon-btn" id="hide-hud-btn" title="Hide panel">✕</button>
+    </div>
+
+    <div class="section">
+      <div class="section-title">View Mode (In & Out)</div>
+      <div class="btn-row" id="cutaway-buttons">
+        <button class="btn active" data-cutaway="exterior">Exterior</button>
+        <button class="btn" data-cutaway="auto">Cutaway</button>
+        <button class="btn" data-cutaway="dollhouse">Open Top</button>
+        <button class="btn" data-cutaway="full">Interior</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Floor Level</div>
+      <div class="btn-row" id="floor-buttons">
+        <button class="btn active" data-floor="both">Both Floors</button>
+        <button class="btn" data-floor="main">Main Floor</button>
+        <button class="btn" data-floor="attic">Attic Loft</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Camera Views (20)</div>
+      <div class="preset-grid" id="preset-buttons"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Lighting Mood</div>
+      <div class="btn-row" id="lighting-buttons">
+        <button class="btn active" data-light="daylight">Nordic Day</button>
+        <button class="btn" data-light="evening">Evening</button>
+        <button class="btn" data-light="studio">Studio</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Layers & Visibility</div>
+      <div class="toggle-list">
+        <label class="toggle-item"><input type="checkbox" id="chk-garden" checked /> Garden</label>
+        <label class="toggle-item"><input type="checkbox" id="chk-furn" checked /> Furniture</label>
+        <label class="toggle-item"><input type="checkbox" id="chk-clutter" checked /> Details</label>
+        <label class="toggle-item"><input type="checkbox" id="chk-labels" /> Labels</label>
+        <label class="toggle-item"><input type="checkbox" id="chk-fan" checked /> Fan</label>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Calibrated Dimensions</div>
+      <div class="specs-grid">
+        <div class="spec-box"><div class="spec-k">Property Lot</div><div class="spec-v">24.6 × 29.0 m (713 m²)</div></div>
+        <div class="spec-box"><div class="spec-k">Main House</div><div class="spec-v">8.42 × 15.67 m</div></div>
+        <div class="spec-box"><div class="spec-k">Garage Wing</div><div class="spec-v">7.01 × 3.55 m</div></div>
+        <div class="spec-box"><div class="spec-k">Indoor + Garage</div><div class="spec-v">~186 m² (14 rooms)</div></div>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Exported Full Property 3D Files</div>
+      <div class="download-row">
+        <a class="dl-link" href="./house_model.glb" download="house_model.glb">Full .GLB</a>
+        <a class="dl-link" href="./house_model.obj" download="house_model.obj">Full .OBJ</a>
+      </div>
+    </div>
+  </aside>
+
+  <div class="bottom-hint">
+    <strong>Drag</strong> orbit · <strong>Right-drag</strong> pan · <strong>Scroll</strong> zoom · <strong>L</strong> labels · <strong>C</strong> cutaway
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+    import { buildHouseScene, HOUSE, ROOM, NORTH, EXTERIOR, GARDEN } from './src/houseBuilder.js';
+
+    const container = document.getElementById('canvas-wrap');
+    const labelLayer = document.getElementById('label-layer');
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    container.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x9eaab8);
+    scene.fog = new THREE.FogExp2(0x9eaab8, 0.0085);
+
+    const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.08, 160);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.07;
+    controls.maxDistance = 58;
+    controls.minDistance = 0.25;
+    controls.maxPolarAngle = Math.PI * 0.495; // Prevent diving below lawn ground plane!
+
+    const { root, refs, lights } = buildHouseScene({ includeLights: true, exteriorRoofVisible: true });
+    scene.add(root);
+
+    // Outdoor Nordic Overcast Daylight Rig
+    const outdoorHemi = new THREE.HemisphereLight(0xdce6f2, 0x52643a, 0.95);
+    scene.add(outdoorHemi);
+
+    const sunDir = new THREE.DirectionalLight(0xf6f8fc, 1.45);
+    sunDir.position.set(16.0, 22.0, 12.0);
+    sunDir.target.position.set(-1.0, 1.2, -2.0);
+    sunDir.castShadow = true;
+    sunDir.shadow.mapSize.set(2048, 2048);
+    sunDir.shadow.camera.near = 2;
+    sunDir.shadow.camera.far = 65;
+    sunDir.shadow.camera.left = -22;
+    sunDir.shadow.camera.right = 22;
+    sunDir.shadow.camera.top = 22;
+    sunDir.shadow.camera.bottom = -22;
+    sunDir.shadow.bias = -0.0005;
+    scene.add(sunDir, sunDir.target);
+
+    // ==================== CALIBRATED LABELS & METRIC DIMENSIONS ====================
+    const dimGroup = new THREE.Group();
+    dimGroup.name = 'Property_Dimension_Guides';
+    dimGroup.visible = false;
+    scene.add(dimGroup);
+
+    const overlayLabels = [];
+    const dimLineMat = new THREE.LineBasicMaterial({ color: 0x60a5fa });
+
+    function addDimLine(pA, pB, text) {
+      dimGroup.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([pA, pB]), dimLineMat));
+      const el = document.createElement('div');
+      el.className = 'dim-label';
+      el.textContent = text;
+      el.style.display = 'none';
+      labelLayer.appendChild(el);
+      overlayLabels.push({ el, pos: pA.clone().add(pB).multiplyScalar(0.5), floor: 'both' });
+    }
+
+    function addTag(x, y, z, text, floor = 'main') {
+      const el = document.createElement('div');
+      el.className = 'dim-label room-label';
+      el.textContent = text;
+      el.style.display = 'none';
+      labelLayer.appendChild(el);
+      overlayLabels.push({ el, pos: new THREE.Vector3(x, y, z), floor });
+    }
+
+    addDimLine(new THREE.Vector3(GARDEN.xWest, 0.2, GARDEN.zNorth - 0.6), new THREE.Vector3(GARDEN.xEast, 0.2, GARDEN.zNorth - 0.6), 'Lot Width: 24.60 m');
+    addDimLine(new THREE.Vector3(GARDEN.xWest - 0.6, 0.2, GARDEN.zNorth), new THREE.Vector3(GARDEN.xWest - 0.6, 0.2, GARDEN.zSouth), 'Lot Length: 29.00 m');
+    addDimLine(new THREE.Vector3(EXTERIOR.xHouseW, 0.3, EXTERIOR.zHouseS + 0.6), new THREE.Vector3(EXTERIOR.xHouseE, 0.3, EXTERIOR.zHouseS + 0.6), 'House: 8.42 m');
+
+    addTag(0.0, HOUSE.loftY + 1.6, 2.1, 'Attic Loft Bedroom', 'attic');
+    addTag(5.3, 2.5, -3.00, 'Front Porch #45', 'main');
+    addTag(-2.5, 2.2, -11.4, 'Garage (7.0×3.6 m)', 'main');
+    addTag(-7.4, 2.0, -9.6, 'Firewood Carport', 'main');
+    addTag(-10.95, 2.4, -14.3, 'Greenhouse (3.2×2.5 m)', 'main');
+    addTag(-6.35, 1.8, -6.4, 'Brick Sunroom', 'main');
+    addTag(-6.35, 0.8, -2.3, 'Stepped Deck', 'main');
+    addTag(4.1, 1.8, -11.10, 'IONIQ 6 (4.86 m)', 'main');
+    addTag(7.95, 1.8, -5.85, 'Citroën C3 (4.00 m)', 'main');
+    addTag(2.6, 1.5, 1.8, 'Dining & Puzzle', 'main');
+    addTag(-1.65, 1.5, -3.0, 'Living (4.2×5.8 m)', 'main');
+    addTag(2.55, 1.5, -5.95, 'Kitchen (3.9×4.1 m)', 'main');
+    addTag(-1.65, 1.5, -6.92, 'Laundry (4.2×2.15 m)', 'main');
+    addTag(-1.65, 1.5, 5.5, 'Master Bedroom', 'main');
+    addTag(-1.65, 1.5, 1.8, 'Teen Bedroom', 'main');
+    addTag(2.9, 1.5, 6.0, 'Bedroom 1', 'main');
+
+    // ==================== 20 CAMERA PRESETS (EXTERIOR, GARDEN, GARAGE & INTERIOR) ====================
+    const PRESETS = [
+      { id: 'ext_villa',    label: '1. Exterior Villa', pos: [20.5, 9.8, -13.6],  target: [-0.2, 1.6, -2.8],   fov: 44, floor: 'both',  cutaway: 'exterior' },
+      { id: 'west_garden',  label: '2. West Garden',    pos: [-18.2, 7.6, 5.2],   target: [-2.2, 1.6, -3.6],   fov: 46, floor: 'both',  cutaway: 'exterior' },
+      { id: 'cutaway_in',   label: '3. Inside Cutaway', pos: [-15.2, 13.4, -14.8],target: [-1.2, 1.0, -2.5],   fov: 46, floor: 'both',  cutaway: 'auto' },
+      { id: 'site_plan',    label: '4. Site Plan',      pos: [-1.8, 40.5, -2.2],  target: [-1.8, 0.0, -2.25],  fov: 46, floor: 'main',  cutaway: 'dollhouse' },
+      { id: 'porch_45',     label: '5. Porch #45',      pos: [12.4, 2.3, -2.3],   target: [4.6, 1.7, -3.0],    fov: 52, floor: 'both',  cutaway: 'exterior' },
+      { id: 'garage_cars',  label: '6. Garage & Cars',  pos: [10.4, 2.6, -9.0],   target: [0.4, 1.5, -10.8],   fov: 56, floor: 'both',  cutaway: 'exterior' },
+      { id: 'garage_in',    label: '7. Garage Inside',  pos: [-4.95, 1.48, -10.45],target: [0.85, 1.05, -11.85],fov: 68, floor: 'both', cutaway: 'full' },
+      { id: 'greenhouse',   label: '8. Greenhouse',     pos: [-5.5, 2.3, -15.4],  target: [-10.95, 1.1, -13.8],fov: 56, floor: 'both',  cutaway: 'exterior' },
+      { id: 'attic_room',   label: '9. Attic Loft',     pos: [0.05, HOUSE.loftY + 1.38, 3.35], target: [-0.05, HOUSE.loftY + 0.88, 0.45], fov: 64, floor: 'attic', cutaway: 'full' },
+      { id: 'stairs_up',    label: '10. Up the Stairs', pos: [3.65, 1.45, 4.10],  target: [-0.75, HOUSE.loftY + 0.85, 4.00], fov: 62, floor: 'both', cutaway: 'full' },
+      { id: 'dining_hall',  label: '11. Dining/Puzzle', pos: [1.55, 1.50, 3.25],  target: [3.15, 1.05, 1.25],  fov: 66, floor: 'both',  cutaway: 'full' },
+      { id: 'bedroom1_tv',  label: '12. Bedroom 1',     pos: [1.82, 1.42, 5.20],  target: [3.55, 0.96, 6.25],  fov: 68, floor: 'both',  cutaway: 'full' },
+      { id: 'master_bed',   label: '13. Master Bed',    pos: [0.15, 1.48, 5.05],  target: [-2.15, 0.92, 5.95], fov: 68, floor: 'both',  cutaway: 'full' },
+      { id: 'teen_bed',     label: '14. Teen Bed',      pos: [0.10, 1.46, 3.05],  target: [-2.20, 0.95, 1.30], fov: 68, floor: 'both',  cutaway: 'full' },
+      { id: 'main_bath',    label: '15. Main Bath',     pos: [1.75, 1.44, -0.90], target: [3.45, 1.05, -1.55], fov: 68, floor: 'both',  cutaway: 'full' },
+      { id: 'entry_foyer',  label: '16. Entry Foyer',   pos: [1.35, 1.46, -3.00], target: [3.95, 1.05, -3.00], fov: 68, floor: 'both',  cutaway: 'full' },
+      { id: 'living_tree',  label: '17. Living & Tree', pos: [0.18, 1.54, -2.25], target: [-2.05, 1.05, -4.55],fov: 70, floor: 'both',  cutaway: 'full' },
+      { id: 'kitchen',      label: '18. Kitchen',       pos: [1.18, 1.48, -4.35], target: [3.10, 1.06, -6.55], fov: 68, floor: 'both',  cutaway: 'full' },
+      { id: 'blue_laundry', label: '19. Blue Laundry',  pos: [0.20, 1.44, -6.82], target: [-2.85, 0.96, -6.92],fov: 68, floor: 'both',  cutaway: 'full' },
+      { id: 'brick_sunroom',label: '20. Brick Sunroom', pos: [-4.35, 1.50, -5.45],target: [-7.30, 0.95, -6.85],fov: 68, floor: 'both',  cutaway: 'full' },
+    ];
+
+    let floorMode = 'both';
+    let cutawayMode = 'exterior';
+    let lightingMode = 'daylight';
+    let spinFan = true;
+
+    let camAnim = null;
+    function goToPreset(id, instant = false) {
+      const p = PRESETS.find((x) => x.id === id);
+      if (!p) return;
+      setFloorMode(p.floor);
+      setCutawayMode(p.cutaway);
+
+      document.querySelectorAll('#preset-buttons .btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.preset === id);
+      });
+
+      camera.fov = p.fov;
+      camera.updateProjectionMatrix();
+
+      if (instant) {
+        camera.position.set(...p.pos);
+        controls.target.set(...p.target);
+        controls.update();
+        camAnim = null;
+      } else {
+        camAnim = {
+          t: 0,
+          fromPos: camera.position.clone(),
+          toPos: new THREE.Vector3(...p.pos),
+          fromTarget: controls.target.clone(),
+          toTarget: new THREE.Vector3(...p.target),
+        };
+      }
+      updateCutawayVisibility();
+    }
+
+    function setFloorMode(mode) {
+      floorMode = mode;
+      document.querySelectorAll('#floor-buttons .btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.floor === mode);
+      });
+      refs.atticGroup.visible = mode === 'both' || mode === 'attic';
+      refs.mainFloorGroup.visible = mode === 'both' || mode === 'main';
+      refs.garageGroup.visible = mode === 'both' || mode === 'main';
+      refs.carportGroup.visible = mode === 'both' || mode === 'main';
+      refs.porchGroup.visible = mode === 'both' || mode === 'main';
+      updateCutawayVisibility();
+    }
+
+    function setCutawayMode(mode) {
+      cutawayMode = mode;
+      document.querySelectorAll('#cutaway-buttons .btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.cutaway === mode);
+      });
+      updateCutawayVisibility();
+    }
+
+    function setListVis(list, vis) {
+      list.forEach((g) => { if (g) g.visible = vis; });
+    }
+
+    function updateCutawayVisibility() {
+      const acw = refs.atticCutaway;
+      const ew = refs.exteriorWalls;
+
+      if (cutawayMode === 'exterior') {
+        // Full enclosed exterior villa #45 with real concrete-tile roof, solar panels, garage roof & yellow siding!
+        refs.fullRoofGroup.visible = floorMode === 'both';
+        refs.garageRoofGroup.visible = floorMode !== 'attic';
+        Object.values(acw).forEach((g) => { if (g) g.visible = true; });
+        acw.roofWest.visible = false; // replaced by real exterior tile roof
+        acw.roofEast.visible = false;
+        setListVis(ew.north, true);
+        setListVis(ew.south, true);
+        setListVis(ew.east, true);
+        setListVis(ew.west, true);
+        ew.sunroomGlass.visible = true;
+        setListVis(refs.mainCeilingGroups, true);
+        return;
+      }
+
+      if (cutawayMode === 'full') {
+        // Interior Walkthrough Mode: show inner Attic ceilings/skylight & Main ceilings cleanly!
+        refs.fullRoofGroup.visible = false;
+        refs.garageRoofGroup.visible = true;
+        Object.values(acw).forEach((g) => { if (g) g.visible = true; });
+        setListVis(ew.north, true);
+        setListVis(ew.south, true);
+        setListVis(ew.east, true);
+        setListVis(ew.west, true);
+        ew.sunroomGlass.visible = true;
+        setListVis(refs.mainCeilingGroups, true);
+        return;
+      }
+
+      if (cutawayMode === 'dollhouse') {
+        // Open-Top Architectural Floorplan Cutaway
+        refs.fullRoofGroup.visible = false;
+        refs.garageRoofGroup.visible = false;
+        acw.roofWest.visible = false;
+        acw.roofEast.visible = false;
+        acw.wallNorth.visible = true;
+        acw.wallSouth.visible = true;
+        acw.wallWestKnee.visible = true;
+        acw.wallEastKnee.visible = true;
+        acw.wallSEAlcove.visible = true;
+        setListVis(ew.north, true);
+        setListVis(ew.south, true);
+        setListVis(ew.east, true);
+        setListVis(ew.west, true);
+        ew.sunroomGlass.visible = true;
+        setListVis(refs.mainCeilingGroups, false);
+        return;
+      }
+
+      // Auto Cutaway: hides roofs & camera-facing exterior walls outside, seals cleanly if camera enters inside!
+      const p = camera.position;
+      const insideMain =
+        p.x > NORTH.xSunW + 0.05 && p.x < HOUSE.xMax - 0.05 &&
+        p.z > EXTERIOR.zGarN + 0.05 && p.z < HOUSE.zMax - 0.05 &&
+        p.y > 0.05 && p.y < HOUSE.ceilH + 0.1;
+      const insideAttic =
+        p.x > -ROOM.halfW + 0.05 && p.x < ROOM.halfW - 0.05 &&
+        p.z > 0.05 && p.z < ROOM.length - 0.05 &&
+        p.y > HOUSE.loftY + 0.05 && p.y < HOUSE.loftY + ROOM.ridgeH + 0.05;
+
+      if (insideMain || insideAttic) {
+        refs.fullRoofGroup.visible = false;
+        refs.garageRoofGroup.visible = true;
+        Object.values(acw).forEach((g) => { if (g) g.visible = true; });
+        setListVis(ew.north, true);
+        setListVis(ew.south, true);
+        setListVis(ew.east, true);
+        setListVis(ew.west, true);
+        ew.sunroomGlass.visible = true;
+        setListVis(refs.mainCeilingGroups, true);
+        return;
+      }
+
+      refs.fullRoofGroup.visible = false;
+      refs.garageRoofGroup.visible = false;
+      acw.roofWest.visible = false;
+      acw.roofEast.visible = false;
+      acw.wallSouth.visible = p.z < ROOM.length - 0.2;
+      acw.wallNorth.visible = p.z > 0.2;
+      acw.wallWestKnee.visible = true;
+      acw.wallEastKnee.visible = true;
+      acw.wallSEAlcove.visible = true;
+      setListVis(refs.mainCeilingGroups, false);
+      ew.sunroomGlass.visible = true;
+
+      setListVis(ew.south, p.z < HOUSE.zMax - 0.2);
+      setListVis(ew.north, p.z > NORTH.zUtilN + 0.2);
+      setListVis(ew.east, p.x < HOUSE.xMax - 0.2);
+      setListVis(ew.west, p.x > HOUSE.xMin - 0.5 || p.y > 4.5);
+    }
+
+    function setLightingMode(mode) {
+      lightingMode = mode;
+      document.querySelectorAll('#lighting-buttons .btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.light === mode);
+      });
+
+      const a = lights.attic;
+      const m = lights.main;
+
+      if (mode === 'daylight') {
+        scene.background.setHex(0xa8b5c2);
+        scene.fog.color.setHex(0xa8b5c2);
+        scene.fog.density = 0.008;
+        outdoorHemi.intensity = 0.95;
+        outdoorHemi.color.setHex(0xdce6f2);
+        sunDir.intensity = 1.45;
+        a.hemi.intensity = 0.65;
+        a.skyDir.intensity = 1.4;
+        a.skyFill.intensity = 2.0;
+        a.southFill.intensity = 1.1;
+        a.floorLamp.intensity = 0.55;
+        a.bedsideLamp.intensity = 0.25;
+        Object.values(m).forEach((l) => { l.intensity = 2.2; });
+        renderer.toneMappingExposure = 1.06;
+      } else if (mode === 'evening') {
+        scene.background.setHex(0x0b1019);
+        scene.fog.color.setHex(0x0b1019);
+        scene.fog.density = 0.011;
+        outdoorHemi.intensity = 0.18;
+        outdoorHemi.color.setHex(0x283a5c);
+        sunDir.intensity = 0.22;
+        a.hemi.intensity = 0.2;
+        a.skyDir.intensity = 0.2;
+        a.skyFill.intensity = 0.4;
+        a.southFill.intensity = 0.45;
+        a.floorLamp.intensity = 4.2;
+        a.bedsideLamp.intensity = 2.2;
+        Object.values(m).forEach((l) => { l.intensity = 3.2; });
+        renderer.toneMappingExposure = 1.04;
+      } else {
+        scene.background.setHex(0x1b222c);
+        scene.fog.color.setHex(0x1b222c);
+        scene.fog.density = 0.004;
+        outdoorHemi.intensity = 1.35;
+        outdoorHemi.color.setHex(0xffffff);
+        sunDir.intensity = 1.75;
+        a.hemi.intensity = 1.25;
+        a.skyDir.intensity = 1.5;
+        a.skyFill.intensity = 2.2;
+        a.southFill.intensity = 1.8;
+        Object.values(m).forEach((l) => { l.intensity = 2.8; });
+        renderer.toneMappingExposure = 1.16;
+      }
+    }
+
+    // ==================== BUILD UI CONTROLS ====================
+    const presetContainer = document.getElementById('preset-buttons');
+    PRESETS.forEach((p) => {
+      const btn = document.createElement('button');
+      btn.className = 'btn';
+      btn.dataset.preset = p.id;
+      btn.textContent = p.label;
+      btn.addEventListener('click', () => goToPreset(p.id, false));
+      presetContainer.appendChild(btn);
+    });
+
+    document.querySelectorAll('#floor-buttons .btn').forEach((b) => {
+      b.addEventListener('click', () => setFloorMode(b.dataset.floor));
+    });
+    document.querySelectorAll('#cutaway-buttons .btn').forEach((b) => {
+      b.addEventListener('click', () => setCutawayMode(b.dataset.cutaway));
+    });
+    document.querySelectorAll('#lighting-buttons .btn').forEach((b) => {
+      b.addEventListener('click', () => setLightingMode(b.dataset.light));
+    });
+
+    document.getElementById('chk-garden').addEventListener('change', (e) => {
+      refs.gardenGroup.visible = e.target.checked;
+    });
+    document.getElementById('chk-furn').addEventListener('change', (e) => {
+      refs.furnGroups.forEach((g) => { g.visible = e.target.checked; });
+    });
+    document.getElementById('chk-clutter').addEventListener('change', (e) => {
+      refs.clutterItems.forEach((item) => { item.visible = e.target.checked; });
+    });
+    document.getElementById('chk-labels').addEventListener('change', (e) => {
+      dimGroup.visible = e.target.checked;
+      if (!e.target.checked) overlayLabels.forEach((l) => { l.el.style.display = 'none'; });
+    });
+    document.getElementById('chk-fan').addEventListener('change', (e) => {
+      spinFan = e.target.checked;
+    });
+
+    const hud = document.getElementById('hud');
+    const showHudBtn = document.getElementById('show-hud-btn');
+    document.getElementById('hide-hud-btn').addEventListener('click', () => {
+      hud.classList.add('collapsed');
+      showHudBtn.classList.add('visible');
+    });
+    showHudBtn.addEventListener('click', () => {
+      hud.classList.remove('collapsed');
+      showHudBtn.classList.remove('visible');
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'l' || e.key === 'L') {
+        const chk = document.getElementById('chk-labels');
+        chk.checked = !chk.checked;
+        chk.dispatchEvent(new Event('change'));
+      }
+      if (e.key === 'c' || e.key === 'C') {
+        const order = ['exterior', 'auto', 'dollhouse', 'full'];
+        setCutawayMode(order[(order.indexOf(cutawayMode) + 1) % order.length]);
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    window.__viewer = {
+      goToPreset: (id) => goToPreset(id, true),
+      setFloorMode,
+      setCutawayMode,
+      setLightingMode,
+      setLabels: (v) => {
+        const chk = document.getElementById('chk-labels');
+        chk.checked = v;
+        chk.dispatchEvent(new Event('change'));
+      },
+      setHudVisible: (v) => {
+        hud.classList.toggle('collapsed', !v);
+        showHudBtn.classList.toggle('visible', !v);
+      },
+      presets: PRESETS.map((p) => p.id),
+    };
+
+    // Open on the hero Exterior Villa #45 & Garden view!
+    goToPreset('ext_villa', true);
+    setLightingMode('daylight');
+
+    const projVec = new THREE.Vector3();
+    let prevTime = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min((now - prevTime) / 1000, 0.1);
+      prevTime = now;
+
+      if (camAnim) {
+        camAnim.t = Math.min(1, camAnim.t + dt * 2.4);
+        const ease = 1 - Math.pow(1 - camAnim.t, 3);
+        camera.position.lerpVectors(camAnim.fromPos, camAnim.toPos, ease);
+        controls.target.lerpVectors(camAnim.fromTarget, camAnim.toTarget, ease);
+        if (camAnim.t >= 1) camAnim = null;
+      }
+
+      controls.update();
+      updateCutawayVisibility();
+
+      if (spinFan && refs.fanBlades) {
+        refs.fanBlades.rotation.z -= dt * 7.5;
+      }
+
+      if (dimGroup.visible) {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        for (const item of overlayLabels) {
+          const floorOk =
+            item.floor === 'both' ||
+            floorMode === 'both' ||
+            item.floor === floorMode;
+          if (!floorOk) {
+            item.el.style.display = 'none';
+            continue;
+          }
+          projVec.copy(item.pos).project(camera);
+          if (projVec.z > 1) {
+            item.el.style.display = 'none';
+          } else {
+            item.el.style.display = 'block';
+            item.el.style.left = `${(projVec.x * 0.5 + 0.5) * w}px`;
+            item.el.style.top = `${(-projVec.y * 0.5 + 0.5) * h}px`;
+          }
+        }
+      }
+
+      renderer.render(scene, camera);
+    }
+    requestAnimationFrame(animate);
+  </script>
+</body>
+</html>

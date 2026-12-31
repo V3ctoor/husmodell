@@ -1,0 +1,13 @@
+{
+  "name": "husmodell",
+  "version": "1.0.0",
+  "description": "3D architectural room model reconstructed from IMG_0364.MP4",
+  "type": "module",
+  "scripts": {
+    "export": "node scripts/export_models.mjs",
+    "serve": "node scripts/serve.mjs"
+  },
+  "dependencies": {
+    "three": "^0.188.0"
+  }
+}
