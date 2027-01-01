@@ -271,6 +271,7 @@
       <div class="section-title">Lighting Mood</div>
       <div class="btn-row" id="lighting-buttons">
         <button class="btn active" data-light="daylight">Nordic Day</button>
+        <button class="btn" data-light="golden">Golden</button>
         <button class="btn" data-light="evening">Evening</button>
         <button class="btn" data-light="studio">Studio</button>
       </div>
@@ -280,6 +281,7 @@
       <div class="section-title">Layers & Visibility</div>
       <div class="toggle-list">
         <label class="toggle-item"><input type="checkbox" id="chk-garden" checked /> Garden</label>
+        <label class="toggle-item"><input type="checkbox" id="chk-grass" checked /> 3D Grass</label>
         <label class="toggle-item"><input type="checkbox" id="chk-furn" checked /> Furniture</label>
         <label class="toggle-item"><input type="checkbox" id="chk-clutter" checked /> Details</label>
         <label class="toggle-item"><input type="checkbox" id="chk-labels" /> Labels</label>
@@ -314,6 +316,13 @@
     import * as THREE from 'three';
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
     import { buildHouseScene, HOUSE, ROOM, NORTH, EXTERIOR, GARDEN } from './src/houseBuilder.js';
+    import {
+      enhanceSceneMaterials,
+      createSkyAndEnvironment,
+      createInstancedGrassField,
+      createAtmosphereAndFoliagePolish,
+      createExteriorEveningLights,
+    } from './src/graphicsUpgrade.js';
 
     const container = document.getElementById('canvas-wrap');
     const labelLayer = document.getElementById('label-layer');
@@ -324,15 +333,15 @@
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 1.04;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(renderer.domElement);
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x9eaab8);
-    scene.fog = new THREE.FogExp2(0x9eaab8, 0.0085);
+    scene.fog = new THREE.FogExp2(0x9eaab8, 0.0048);
 
-    const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.08, 160);
+    const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.08, 280);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
@@ -344,23 +353,46 @@
     const { root, refs, lights } = buildHouseScene({ includeLights: true, exteriorRoofVisible: true });
     scene.add(root);
 
-    // Outdoor Nordic Overcast Daylight Rig
-    const outdoorHemi = new THREE.HemisphereLight(0xdce6f2, 0x52643a, 0.95);
+    // Upgrade PBR materials (anisotropy, procedural bump maps, car clearcoat & glass reflections!)
+    enhanceSceneMaterials(root, renderer);
+
+    // Procedural Nordic Sky Dome + Dynamic PMREM IBL Environment Reflections
+    const skyEnv = createSkyAndEnvironment(scene, renderer);
+
+    // 3D Instanced Lawn Grass Blades with Wind Sway + Contact AO + Hedge Foliage Sprigs + Distant Spruce Groves
+    const grassField = createInstancedGrassField({ GARDEN, EXTERIOR, NORTH, HOUSE, count: 32000 });
+    scene.add(grassField.mesh);
+
+    const atmosphereGroup = createAtmosphereAndFoliagePolish({ GARDEN });
+    scene.add(atmosphereGroup);
+
+    // Upgraded Outdoor Lighting Rig (4K Shadows + Cool Sky Counter-Fill + Practical Evening Lights!)
+    const outdoorHemi = new THREE.HemisphereLight(0xdce8f6, 0x4b5e36, 0.72);
     scene.add(outdoorHemi);
 
-    const sunDir = new THREE.DirectionalLight(0xf6f8fc, 1.45);
+    const sunDir = new THREE.DirectionalLight(0xfffaf0, 1.55);
     sunDir.position.set(16.0, 22.0, 12.0);
     sunDir.target.position.set(-1.0, 1.2, -2.0);
     sunDir.castShadow = true;
-    sunDir.shadow.mapSize.set(2048, 2048);
+    sunDir.shadow.mapSize.set(4096, 4096);
     sunDir.shadow.camera.near = 2;
-    sunDir.shadow.camera.far = 65;
-    sunDir.shadow.camera.left = -22;
-    sunDir.shadow.camera.right = 22;
-    sunDir.shadow.camera.top = 22;
-    sunDir.shadow.camera.bottom = -22;
-    sunDir.shadow.bias = -0.0005;
+    sunDir.shadow.camera.far = 68;
+    sunDir.shadow.camera.left = -21;
+    sunDir.shadow.camera.right = 21;
+    sunDir.shadow.camera.top = 21;
+    sunDir.shadow.camera.bottom = -21;
+    sunDir.shadow.bias = -0.00028;
+    sunDir.shadow.normalBias = 0.026;
     scene.add(sunDir, sunDir.target);
+
+    // Soft cool sky counter-fill directional light for rich dimensional shadows on shaded facades
+    const fillDir = new THREE.DirectionalLight(0xb8d0ee, 0.42);
+    fillDir.position.set(-16.0, 14.0, -14.0);
+    fillDir.target.position.set(-1.0, 1.0, -2.0);
+    scene.add(fillDir, fillDir.target);
+
+    // Practical Exterior Evening Lights (Street Lamp, Porch #45 Lantern, Utility Sconce & Deck Step Bounce)
+    const exteriorEveningLights = createExteriorEveningLights(scene, { GARDEN, EXTERIOR, NORTH });
 
     // ==================== CALIBRATED LABELS & METRIC DIMENSIONS ====================
     const dimGroup = new THREE.Group();
@@ -417,13 +449,13 @@
       { id: 'west_garden',  label: '2. West Garden',    pos: [-19.4, 8.2, 8.6],   target: [-2.6, 1.4, -2.2],   fov: 46, floor: 'both',  cutaway: 'exterior' },
       { id: 'cutaway_in',   label: '3. Inside Cutaway', pos: [-15.2, 13.4, -14.8],target: [-1.2, 1.0, -2.5],   fov: 46, floor: 'both',  cutaway: 'auto' },
       { id: 'site_plan',    label: '4. Site Plan',      pos: [-1.8, 40.5, -2.2],  target: [-1.8, 0.0, -2.25],  fov: 46, floor: 'main',  cutaway: 'dollhouse' },
-      { id: 'porch_45',     label: '5. Porch #45',      pos: [12.4, 2.3, -2.3],   target: [4.6, 1.7, -3.0],    fov: 52, floor: 'both',  cutaway: 'exterior' },
+      { id: 'porch_45',     label: '5. Porch #45',      pos: [11.6, 1.95, -2.55], target: [4.8, 1.55, -3.10],  fov: 50, floor: 'both',  cutaway: 'exterior' },
       { id: 'garage_cars',  label: '6. Garage & Cars',  pos: [10.4, 2.6, -9.0],   target: [0.4, 1.5, -10.8],   fov: 56, floor: 'both',  cutaway: 'exterior' },
-      { id: 'garage_in',    label: '7. Garage Inside',  pos: [-4.95, 1.48, -10.45],target: [0.85, 1.05, -11.85],fov: 68, floor: 'both', cutaway: 'full' },
+      { id: 'garage_in',    label: '7. Garage Inside',  pos: [-3.95, 1.54, -11.42], target: [0.55, 1.08, -11.72], fov: 72, floor: 'both', cutaway: 'full' },
       { id: 'greenhouse',   label: '8. Greenhouse',     pos: [-9.45, 1.72, -8.35], target: [-11.35, 0.96, -14.20], fov: 54, floor: 'both', cutaway: 'exterior' },
       { id: 'attic_room',   label: '9. Attic Loft',     pos: [0.05, HOUSE.loftY + 1.38, 3.35], target: [-0.05, HOUSE.loftY + 0.88, 0.45], fov: 64, floor: 'attic', cutaway: 'full' },
       { id: 'stairs_up',    label: '10. Up the Stairs', pos: [3.86, 1.44, 4.10],  target: [0.65, 2.74, 4.10], fov: 66, floor: 'both', cutaway: 'full' },
-      { id: 'dining_hall',  label: '11. Dining/Puzzle', pos: [1.55, 1.50, 3.25],  target: [3.15, 1.05, 1.25],  fov: 66, floor: 'both',  cutaway: 'full' },
+      { id: 'dining_hall',  label: '11. Dining/Puzzle', pos: [1.48, 1.54, 3.28],  target: [3.35, 1.12, 1.15],  fov: 70, floor: 'both',  cutaway: 'full' },
       { id: 'bedroom1_tv',  label: '12. Bedroom 1',     pos: [2.02, 1.46, 5.14],  target: [3.42, 1.12, 6.32],  fov: 72, floor: 'both',  cutaway: 'full' },
       { id: 'master_bed',   label: '13. Master Bed',    pos: [0.16, 1.48, 5.10],  target: [-2.05, 0.98, 6.08], fov: 70, floor: 'both',  cutaway: 'full' },
       { id: 'teen_bed',     label: '14. Teen Bed',      pos: [0.14, 1.48, 3.00],  target: [-2.55, 0.96, 1.78], fov: 70, floor: 'both',  cutaway: 'full' },
@@ -433,7 +465,7 @@
       { id: 'kitchen',      label: '18. Kitchen',       pos: [1.60, 1.48, -3.72], target: [2.45, 1.08, -6.75], fov: 70, floor: 'both',  cutaway: 'full' },
       { id: 'blue_laundry', label: '19. Blue Laundry',  pos: [0.68, 1.50, -6.84], target: [-2.65, 1.06, -6.92],fov: 70, floor: 'both',  cutaway: 'full' },
       { id: 'yellow_util',  label: '20. Yellow Utility',pos: [-0.68, 1.46, -9.04], target: [-4.60, 1.06, -8.84],fov: 70, floor: 'both',  cutaway: 'full' },
-      { id: 'brick_sunroom',label: '21. Brick Sunroom', pos: [-4.35, 1.50, -5.45],target: [-7.30, 0.95, -6.85],fov: 68, floor: 'both',  cutaway: 'full' },
+      { id: 'brick_sunroom',label: '21. Brick Sunroom', pos: [-4.68, 1.52, -5.22],target: [-7.05, 0.98, -6.68],fov: 72, floor: 'both',  cutaway: 'full' },
     ];
 
     let floorMode = 'both';
@@ -602,50 +634,82 @@
 
       const a = lights.attic;
       const m = lights.main;
+      skyEnv.applyMood(mode);
 
       if (mode === 'daylight') {
-        scene.background.setHex(0xa8b5c2);
-        scene.fog.color.setHex(0xa8b5c2);
-        scene.fog.density = 0.008;
-        outdoorHemi.intensity = 0.95;
-        outdoorHemi.color.setHex(0xdce6f2);
-        sunDir.intensity = 1.45;
+        outdoorHemi.intensity = 0.72;
+        outdoorHemi.color.setHex(0xdce8f6);
+        outdoorHemi.groundColor.setHex(0x4b5e36);
+        sunDir.position.set(16.0, 22.0, 12.0);
+        sunDir.color.setHex(0xfffaf0);
+        sunDir.intensity = 1.55;
+        fillDir.position.set(-16.0, 14.0, -14.0);
+        fillDir.color.setHex(0xb8d0ee);
+        fillDir.intensity = 0.42;
+        exteriorEveningLights.setEveningStrength(0.0);
         a.hemi.intensity = 0.65;
         a.skyDir.intensity = 1.4;
         a.skyFill.intensity = 2.0;
         a.southFill.intensity = 1.1;
         a.floorLamp.intensity = 0.55;
         a.bedsideLamp.intensity = 0.25;
-        Object.values(m).forEach((l) => { l.intensity = 2.2; });
-        renderer.toneMappingExposure = 1.06;
-      } else if (mode === 'evening') {
-        scene.background.setHex(0x0b1019);
-        scene.fog.color.setHex(0x0b1019);
-        scene.fog.density = 0.011;
-        outdoorHemi.intensity = 0.18;
-        outdoorHemi.color.setHex(0x283a5c);
-        sunDir.intensity = 0.22;
-        a.hemi.intensity = 0.2;
-        a.skyDir.intensity = 0.2;
-        a.skyFill.intensity = 0.4;
-        a.southFill.intensity = 0.45;
-        a.floorLamp.intensity = 4.2;
-        a.bedsideLamp.intensity = 2.2;
-        Object.values(m).forEach((l) => { l.intensity = 3.2; });
+        Object.values(m).forEach((l) => { l.intensity = 2.1; });
         renderer.toneMappingExposure = 1.04;
+      } else if (mode === 'golden') {
+        outdoorHemi.intensity = 0.58;
+        outdoorHemi.color.setHex(0xffd7a8);
+        outdoorHemi.groundColor.setHex(0x4a5230);
+        sunDir.position.set(-22.0, 10.5, 16.0);
+        sunDir.color.setHex(0xffc982);
+        sunDir.intensity = 2.25;
+        fillDir.position.set(18.0, 14.0, -14.0);
+        fillDir.color.setHex(0x7ca2dc);
+        fillDir.intensity = 0.48;
+        exteriorEveningLights.setEveningStrength(0.28);
+        a.hemi.intensity = 0.55;
+        a.skyDir.intensity = 1.3;
+        a.skyFill.intensity = 1.5;
+        a.southFill.intensity = 1.0;
+        a.floorLamp.intensity = 1.4;
+        a.bedsideLamp.intensity = 0.7;
+        Object.values(m).forEach((l) => { l.intensity = 2.3; });
+        renderer.toneMappingExposure = 1.02;
+      } else if (mode === 'evening') {
+        outdoorHemi.intensity = 0.22;
+        outdoorHemi.color.setHex(0x3a5482);
+        outdoorHemi.groundColor.setHex(0x16201a);
+        sunDir.position.set(-20.0, 8.0, 12.0);
+        sunDir.color.setHex(0x6c88b8);
+        sunDir.intensity = 0.26;
+        fillDir.position.set(14.0, 12.0, -12.0);
+        fillDir.color.setHex(0x283e66);
+        fillDir.intensity = 0.16;
+        exteriorEveningLights.setEveningStrength(1.0);
+        a.hemi.intensity = 0.22;
+        a.skyDir.intensity = 0.22;
+        a.skyFill.intensity = 0.42;
+        a.southFill.intensity = 0.48;
+        a.floorLamp.intensity = 4.4;
+        a.bedsideLamp.intensity = 2.4;
+        Object.values(m).forEach((l) => { l.intensity = 3.4; });
+        renderer.toneMappingExposure = 1.06;
       } else {
-        scene.background.setHex(0x1b222c);
-        scene.fog.color.setHex(0x1b222c);
-        scene.fog.density = 0.004;
-        outdoorHemi.intensity = 1.35;
+        outdoorHemi.intensity = 1.05;
         outdoorHemi.color.setHex(0xffffff);
-        sunDir.intensity = 1.75;
-        a.hemi.intensity = 1.25;
+        outdoorHemi.groundColor.setHex(0x525864);
+        sunDir.position.set(14.0, 24.0, 14.0);
+        sunDir.color.setHex(0xffffff);
+        sunDir.intensity = 1.65;
+        fillDir.position.set(-16.0, 16.0, -14.0);
+        fillDir.color.setHex(0xdce6f5);
+        fillDir.intensity = 0.55;
+        exteriorEveningLights.setEveningStrength(0.0);
+        a.hemi.intensity = 1.2;
         a.skyDir.intensity = 1.5;
-        a.skyFill.intensity = 2.2;
-        a.southFill.intensity = 1.8;
-        Object.values(m).forEach((l) => { l.intensity = 2.8; });
-        renderer.toneMappingExposure = 1.16;
+        a.skyFill.intensity = 2.1;
+        a.southFill.intensity = 1.7;
+        Object.values(m).forEach((l) => { l.intensity = 2.7; });
+        renderer.toneMappingExposure = 1.12;
       }
     }
 
@@ -670,9 +734,16 @@
       b.addEventListener('click', () => setLightingMode(b.dataset.light));
     });
 
-    document.getElementById('chk-garden').addEventListener('change', (e) => {
-      refs.gardenGroup.visible = e.target.checked;
-    });
+    const chkGarden = document.getElementById('chk-garden');
+    const chkGrass = document.getElementById('chk-grass');
+    function syncGardenVisibility() {
+      const gOn = chkGarden.checked;
+      refs.gardenGroup.visible = gOn;
+      atmosphereGroup.visible = gOn;
+      grassField.mesh.visible = gOn && chkGrass.checked;
+    }
+    chkGarden.addEventListener('change', syncGardenVisibility);
+    chkGrass.addEventListener('change', syncGardenVisibility);
     document.getElementById('chk-furn').addEventListener('change', (e) => {
       refs.furnGroups.forEach((g) => { g.visible = e.target.checked; });
     });
@@ -758,6 +829,8 @@
       if (spinFan && refs.fanBlades) {
         refs.fanBlades.rotation.z -= dt * 7.5;
       }
+      skyEnv.update(dt);
+      if (grassField.mesh.visible) grassField.update(dt);
 
       if (dimGroup.visible) {
         const w = window.innerWidth;

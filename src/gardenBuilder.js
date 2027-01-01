@@ -1346,11 +1346,14 @@ export function buildGardenScene() {
     }
     root.add(islGroup);
 
-    // 4g. South Gable Wall Dormant Climbing Rose Base Planting under Trellis (contact_0368 Frame 37 & gar_14!)
-    root.add(createTwigCluster({
-      x: 0.65, z: EXTERIOR.zHouseS + 0.22, rx: 0.44, rz: 0.16, count: 9, minH: 0.55, maxH: 1.25, splay: 0.12,
-      soilMat: mats.leafMulch, caneMat: mats.caneBrown, seed: 808, name: 'SouthGable_ClimbingRoseCanes',
-    }));
+    // 4g. South Gable Wall Dormant Climbing Rose Base Plantings directly beneath BOTH Diamond Trellises (ext_04!)
+    [-1.65, 2.25].forEach((tx, ti) => {
+      root.add(createTwigCluster({
+        x: tx, z: EXTERIOR.zHouseS + 0.20, rx: 0.48, rz: 0.15, count: 11, minH: 0.58, maxH: 1.48, splay: 0.14,
+        soilMat: mats.leafMulch, caneMat: mats.caneBrown, leafMat: ti === 0 ? mats.shrubDarkGreen : null,
+        seed: 808 + ti * 13, name: `SouthGable_ClimbingRose_${ti}`,
+      }));
+    });
 
     // 4h. Sculpted Multi-Tier Winter Trees + South Lawn Sapling Whip (gar_12, gar_13, gar_14, gar_22!)
     // Large stately mature deciduous tree on South-East lawn (gar_13, gar_14!)

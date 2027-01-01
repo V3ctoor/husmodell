@@ -9,7 +9,6 @@ import {
   createBathroomWallTileTexture,
   createBathroomFloorTileTexture,
   createWorldMapTexture,
-  createExteriorViewTexture,
   createCeilingPanelTexture,
 } from './textures.js';
 import { ROOM } from './roomBuilder.js';
@@ -155,34 +154,36 @@ function createWindowAssembly({
   g.position.set(x, 0, z);
   g.rotation.y = rotY; // Local +Z faces INTO the room!
 
-  // Dark window frame casing + center vertical & horizontal mullions
-  const fT = 0.055;
-  const fD = 0.16;
-  const topF = makeMesh(new THREE.BoxGeometry(width + 0.04, fT, fD), mats.darkWoodTrim, 'Win_Top');
-  topF.position.set(0, sillY + height, 0);
+  // Unified mid-wall dark window sash, centered 2x2 mullions & single transparent glass pane (zero interior/exterior mismatch!)
+  const fT = 0.052;
+  const fD = 0.14;
+  const midWallZ = -0.08; // exact center of 16 cm exterior wall (0 = inner face, -0.16 = outer face)
+  const topF = makeMesh(new THREE.BoxGeometry(width + 0.02, fT, fD), mats.darkWoodTrim, 'Win_Top');
+  topF.position.set(0, sillY + height - fT / 2 + 0.01, midWallZ);
   g.add(topF);
 
   const botSill = makeMesh(new THREE.BoxGeometry(width + 0.10, 0.035, 0.24), mats.oakWarm, 'Win_Sill');
-  botSill.position.set(0, sillY, 0.04);
+  botSill.position.set(0, sillY, 0.02);
   g.add(botSill);
 
-  [-width / 2, width / 2].forEach((wx, i) => {
+  [-width / 2 + fT / 2 - 0.01, width / 2 - fT / 2 + 0.01].forEach((wx, i) => {
     const side = makeMesh(new THREE.BoxGeometry(fT, height, fD), mats.darkWoodTrim, `Win_Side_${i}`);
-    side.position.set(wx, sillY + height / 2, 0);
+    side.position.set(wx, sillY + height / 2, midWallZ);
     g.add(side);
   });
 
-  const mullionV = makeMesh(new THREE.BoxGeometry(0.035, height, 0.05), mats.darkWoodTrim, 'Win_MullionV');
-  mullionV.position.set(0, sillY + height / 2, 0);
+  const mullionV = makeMesh(new THREE.BoxGeometry(0.032, height - 0.04, 0.055), mats.darkWoodTrim, 'Win_MullionV');
+  mullionV.position.set(0, sillY + height / 2, midWallZ);
   g.add(mullionV);
 
-  const mullionH = makeMesh(new THREE.BoxGeometry(width, 0.03, 0.05), mats.darkWoodTrim, 'Win_MullionH');
-  mullionH.position.set(0, sillY + height * 0.56, 0);
+  // Centered 2x2 horizontal muntin at exact 0.50 mid-height (matches exterior photos ext_07, cal_west_full & st_a_04!)
+  const mullionH = makeMesh(new THREE.BoxGeometry(width - 0.04, 0.030, 0.055), mats.darkWoodTrim, 'Win_MullionH');
+  mullionH.position.set(0, sillY + height * 0.50, midWallZ);
   g.add(mullionH);
 
-  // Exterior daylight glass plane
-  const glass = makeMesh(new THREE.PlaneGeometry(width - 0.04, height - 0.04), viewMat, 'Win_Glass');
-  glass.position.set(0, sillY + height / 2, -0.02);
+  // Single unified transparent daylight glass plane centered in wall recess
+  const glass = makeMesh(new THREE.PlaneGeometry(width - 0.05, height - 0.05), viewMat, 'Win_Glass');
+  glass.position.set(0, sillY + height / 2, midWallZ);
   glass.castShadow = false;
   g.add(glass);
 
@@ -265,8 +266,6 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
   const bathFloorTex = createBathroomFloorTileTexture();
   const worldMapTex = createWorldMapTexture();
   const masterBedTex = createBedspreadTexture([118, 134, 152], 620);
-  const eastViewTex = createExteriorViewTexture('east');
-  const westViewTex = createExteriorViewTexture('west');
 
   const mats = {
     floorOak: new THREE.MeshStandardMaterial({ name: 'Main_OakParquet', map: oakHallTex, roughness: 0.42, metalness: 0.04 }),
@@ -310,8 +309,8 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
     vwOrange: new THREE.MeshStandardMaterial({ name: 'Toy_OrangeBeetle', color: 0xe6622c, roughness: 0.25, metalness: 0.15 }),
     lampGlow: new THREE.MeshStandardMaterial({ name: 'Warm_LampGlow', color: 0xfff5dc, emissive: 0xffd27d, emissiveIntensity: 1.5, roughness: 0.3 }),
     worldMap: new THREE.MeshStandardMaterial({ name: 'Artwork_WorldMap', map: worldMapTex, roughness: 0.5 }),
-    viewEast: new THREE.MeshStandardMaterial({ name: 'WindowView_East', map: eastViewTex, emissive: 0xd4e2f2, emissiveIntensity: 0.42, roughness: 0.15, side: THREE.DoubleSide }),
-    viewWest: new THREE.MeshStandardMaterial({ name: 'WindowView_West', map: westViewTex, emissive: 0xd8e8d8, emissiveIntensity: 0.42, roughness: 0.15, side: THREE.DoubleSide }),
+    viewEast: new THREE.MeshStandardMaterial({ name: 'WindowView_East', color: 0xd6e8f4, roughness: 0.06, metalness: 0.14, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide }),
+    viewWest: new THREE.MeshStandardMaterial({ name: 'WindowView_West', color: 0xd6e8f4, roughness: 0.06, metalness: 0.14, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide }),
     clearBin: new THREE.MeshStandardMaterial({ name: 'Teen_StorageBin', color: 0xd0d7de, roughness: 0.3, transparent: true, opacity: 0.65 }),
   };
 
@@ -493,15 +492,15 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
       height: H,
       thickness: extT,
       openings: [
-        { s0: 1.10, s1: 2.50, y0: 0.82, y1: 2.06 }, // Dining Hall Window
+        { s0: 1.44, s1: 2.68, y0: 0.82, y1: 2.06 }, // Dining Hall Window (leaves 1.34m East wall bay North of window for AC, 2 B&W frames & pine console! st_a_04!)
         { s0: 5.15, s1: 6.25, y0: 0.82, y1: 2.06 }, // Bedroom 1 Window (clears World Map!)
       ],
       material: mats.wallWhite,
       namePrefix: 'ExtWall_East',
     }));
-    // Dining Hall window (white sill, chrome rod, dark top roller blind, sage curtains, golden Advent star & potted plant! hall_3 & hall_7!)
+    // Dining Hall window (white sill, chrome rod, dark top roller blind, sage curtains, golden Advent star & potted plant! hall_3, st_a_04!)
     const diningWin = createWindowAssembly({
-      x: HOUSE.xMax, z: 1.80, rotY: -Math.PI / 2, width: 1.40, height: 1.24, sillY: 0.82,
+      x: HOUSE.xMax, z: 2.06, rotY: -Math.PI / 2, width: 1.24, height: 1.24, sillY: 0.82,
       curtainMat: mats.curtainSage, viewMat: mats.viewEast,
       hasAdventStar: true, starColor: 0xffd275, hasRadiator: true, mats, name: 'Window_DiningHall',
     });
@@ -510,7 +509,7 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
     if (dSill) dSill.material = mats.trimWhite;
     const dRod = diningWin.getObjectByName('Curtain_Rod');
     if (dRod) dRod.material = mats.chrome;
-    const dBlind = makeMesh(new THREE.BoxGeometry(1.36, 0.22, 0.025), mats.greyUpholstery, 'DiningWin_TopRollerBlind');
+    const dBlind = makeMesh(new THREE.BoxGeometry(1.20, 0.22, 0.025), mats.greyUpholstery, 'DiningWin_TopRollerBlind');
     dBlind.position.set(0, 0.82 + 1.24 - 0.12, 0.04);
     diningWin.add(dBlind);
     const dPot = makeMesh(new THREE.CylinderGeometry(0.058, 0.044, 0.10, 12), mats.porcelain, 'DiningWin_PlantPot');
@@ -1101,8 +1100,8 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
 
     dining.add(createDiningChair(2.26, 1.55, Math.PI / 2 - 0.18, 'DiningChair_NW'));
     dining.add(createDiningChair(2.34, 2.38, Math.PI / 2 + 0.32, 'DiningChair_SW'));
-    dining.add(createDiningChair(3.62, 1.48, -Math.PI / 2 + 0.15, 'DiningChair_NE', true));
-    dining.add(createDiningChair(3.66, 2.24, -Math.PI / 2 - 0.20, 'DiningChair_SE'));
+    dining.add(createDiningChair(3.56, 1.20, -Math.PI / 2 - 0.12, 'DiningChair_NE', false));
+    dining.add(createDiningChair(3.66, 2.04, -Math.PI / 2 - 0.26, 'DiningChair_SE', true));
 
     // Vintage 5-Arm Brass Chandelier with Wooden Ceiling Canopy & Upward Frosted Tulip Shades (hall_7 top!)
     const chand = new THREE.Group();
@@ -1132,35 +1131,35 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
     }
     ceilingGroup.add(chand);
 
-    // North Wall 22-Frame Family Photo Gallery with Crisp White Mats & Varied Portraits + 2 B&W Frames under AC! (hall_7 & hall_16!)
+    // North Wall 20-Frame Family Photo Gallery with Crisp White Mats & Varied Portraits (verified vs st_c_08, st_c_09, st_a_04!)
     const gallery = new THREE.Group();
     gallery.name = 'North_Family_PhotoGallery';
     const frameSpecs = [
-      // Left tall portrait anchor + 3 stacked small frames below (hall_16 left!)
+      // Left tall portrait anchor + 3 stacked small frames below (st_c_08 left!)
       [1.68, 1.84, 0.28, 0.36, 0x1e2024, 0xc98b96],
       [1.70, 1.50, 0.20, 0.17, 0x26282c, 0x9aa2aa],
       [1.70, 1.30, 0.19, 0.16, 0x1e2024, 0x626870],
       [1.72, 1.08, 0.21, 0.22, 0x8a6a46, 0x88847c],
-      // Salon cluster across center North wall (rows top, mid, low — hall_16!)
-      [2.04, 1.86, 0.24, 0.20, 0xc4a254, 0x7c8668],
-      [2.38, 1.84, 0.28, 0.22, 0x2a2c30, 0x8c8a80],
-      [2.72, 1.84, 0.24, 0.21, 0x222528, 0x6b7c6e],
-      [3.00, 1.84, 0.20, 0.18, 0x8f6b42, 0x9a8c78],
-      [3.26, 1.82, 0.20, 0.20, 0x8a6b44, 0x7c7468],
-      [2.06, 1.54, 0.30, 0.24, 0xc8a452, 0x8c5c58],
-      [2.48, 1.52, 0.34, 0.26, 0x9aa2aa, 0xa8bcc8], // distinctive larger center glass/silver frame!
-      [2.82, 1.58, 0.18, 0.17, 0x222428, 0x5c686e],
-      [2.82, 1.38, 0.16, 0.14, 0x222428, 0x8c867c],
-      [3.04, 1.52, 0.18, 0.20, 0xdcdad2, 0x88847c],
-      [3.26, 1.52, 0.20, 0.19, 0x8f6d48, 0x746c5c],
-      [2.06, 1.30, 0.19, 0.15, 0x26282c, 0x88847c],
-      [2.08, 1.09, 0.24, 0.18, 0x8f6b42, 0x6e5e52],
-      [2.44, 1.12, 0.32, 0.20, 0xe8e6e0, 0x928a94],
-      [2.82, 1.14, 0.24, 0.20, 0xe6e4dc, 0xa2988c],
-      [3.16, 1.16, 0.26, 0.22, 0x8a6a46, 0x787680],
-      // 2 matching black-framed B&W photos with wide mats under the NE AC unit (hall_7!)
-      [3.68, 1.56, 0.28, 0.24, 0x1e2024, 0x565a60],
-      [4.04, 1.56, 0.24, 0.28, 0x1e2024, 0x64625e],
+      // Salon cluster across center-to-right North wall (st_c_08, st_c_09!)
+      [2.06, 1.86, 0.25, 0.21, 0xc4a254, 0x7c8668],
+      [2.42, 1.84, 0.30, 0.23, 0x2a2c30, 0x8c8a80],
+      [2.78, 1.84, 0.26, 0.21, 0x222528, 0x6b7c6e],
+      [3.09, 1.84, 0.22, 0.19, 0x8f6b42, 0x9a8c78],
+      [3.34, 1.82, 0.17, 0.20, 0xc8c2b4, 0x8a8274],
+      [3.58, 1.82, 0.22, 0.21, 0x7a5c3a, 0x746b5e],
+      [2.08, 1.54, 0.31, 0.24, 0xc8a452, 0x8c5c58],
+      [2.52, 1.52, 0.35, 0.26, 0x9aa2aa, 0xa8bcc8], // distinctive larger center glass/silver frame!
+      [2.88, 1.59, 0.19, 0.17, 0x222428, 0x5c686e],
+      [2.88, 1.38, 0.16, 0.14, 0x222428, 0x8c867c],
+      [3.12, 1.53, 0.18, 0.20, 0xdcdad2, 0x88847c],
+      [3.37, 1.53, 0.23, 0.20, 0x8f6d48, 0x746c5c],
+      [3.61, 1.53, 0.16, 0.20, 0x222428, 0x60666c],
+      [2.08, 1.30, 0.19, 0.15, 0x26282c, 0x88847c],
+      [2.10, 1.09, 0.25, 0.18, 0x8f6b42, 0x6e5e52],
+      [2.48, 1.12, 0.33, 0.20, 0xe8e6e0, 0x928a94],
+      [2.88, 1.14, 0.26, 0.21, 0xe6e4dc, 0xa2988c],
+      [3.24, 1.15, 0.22, 0.22, 0x8a6a46, 0x787680],
+      [3.52, 1.16, 0.19, 0.22, 0x222428, 0x5e5c56],
     ];
     frameSpecs.forEach(([fx, fy, fw, fh, fc, pc], i) => {
       const fMat = new THREE.MeshStandardMaterial({ color: fc, roughness: 0.48 });
@@ -1176,34 +1175,108 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
     });
     wallsExterior.north.add(gallery);
 
-    // Wall-mounted White Mini-Split AC / Heat Pump in NE corner (hall_3 & hall_7!)
-    const ac = makeMesh(new THREE.BoxGeometry(0.84, 0.26, 0.22), mats.whiteMelamine, 'MiniSplit_HeatPump');
-    ac.position.set(3.84, 2.12, HOUSE.zMin + 0.12);
-    wallsExterior.north.add(ac);
+    // --- NE CORNER ON EAST EXTERIOR WALL (X = +4.35, Z = 0.14..1.24, directly opposite exterior heat-pump condenser! Verified vs st_a_04, st_c_06, st_c_07, st_c_13!) ---
+    // 1. Wall-Mounted White Mini-Split AC / Air-to-Air Heat Pump mounted high on EAST WALL North of sage curtain!
+    const acGrp = new THREE.Group();
+    acGrp.name = 'MiniSplit_HeatPump';
+    acGrp.position.set(HOUSE.xMax - 0.11, 2.12, 0.66);
+    const acBody = makeMesh(new THREE.BoxGeometry(0.22, 0.25, 0.88), mats.whiteMelamine, 'MiniSplit_Body');
+    const acFront = makeMesh(new THREE.BoxGeometry(0.03, 0.20, 0.86), mats.porcelain, 'MiniSplit_FrontCover');
+    acFront.position.set(-0.105, 0.01, 0);
+    const acLouver = makeMesh(new THREE.BoxGeometry(0.04, 0.038, 0.76), mats.greyUpholstery, 'MiniSplit_DischargeVane');
+    acLouver.position.set(-0.10, -0.092, 0);
+    const acBadge = makeMesh(new THREE.BoxGeometry(0.012, 0.026, 0.09), mats.darkMetal, 'MiniSplit_StatusBadge');
+    acBadge.position.set(-0.122, -0.03, -0.14);
+    acGrp.add(acBody, acFront, acLouver, acBadge);
+    wallsExterior.east.add(acGrp);
 
-    // Warm Wood Console / Sideboard Table under AC unit (NE corner) + Black Stereo Box, Candles & Santa! (hall_3, hall_7, hall_16!)
+    // 2. Two Black-Framed B&W Photos with Wide White Mats mounted side-by-side UNDERNEATH the AC on the EAST WALL! (st_a_04, st_c_06, st_c_07!)
+    // North frame = landscape (0.34 x 0.26); South frame (beside sage curtain) = taller portrait (0.27 x 0.35)!
+    [
+      [0.44, 1.54, 0.34, 0.26, 0x52565c],
+      [0.88, 1.50, 0.27, 0.35, 0x62605b],
+    ].forEach(([fz, fy, fw, fh, pc], i) => {
+      const fr = makeMesh(new THREE.BoxGeometry(0.018, fh, fw), mats.darkMetal, `NE_EastFrame_${i}`);
+      fr.position.set(HOUSE.xMax - 0.012, fy, fz);
+      const mb = makeMesh(new THREE.BoxGeometry(0.006, fh - 0.032, fw - 0.032), mats.porcelain, `NE_EastMat_${i}`);
+      mb.position.set(HOUSE.xMax - 0.021, fy, fz);
+      const pic = makeMesh(new THREE.BoxGeometry(0.004, fh - 0.105, fw - 0.105), new THREE.MeshStandardMaterial({ color: pc, roughness: 0.72 }), `NE_EastPic_${i}`);
+      pic.position.set(HOUSE.xMax - 0.024, fy, fz);
+      wallsExterior.east.add(fr, mb, pic);
+    });
+
+    // 3. Antique Warm Pine 2-Drawer Console / Sideboard Table flush along EAST WALL (Z = 0.16..1.20) under AC & 2 B&W frames! (st_a_04, st_c_07, st_c_13!)
     const consoleTbl = new THREE.Group();
     consoleTbl.name = 'NE_Console_Sideboard';
-    consoleTbl.position.set(3.82, 0, HOUSE.zMin + 0.24);
-    const cTop = makeMesh(new THREE.BoxGeometry(0.98, 0.03, 0.42), mats.oakWarm, 'Console_Top');
-    cTop.position.y = 0.76;
-    consoleTbl.add(cTop);
-    const cApron = makeMesh(new THREE.BoxGeometry(0.90, 0.12, 0.36), mats.oakWarm, 'Console_Apron');
-    cApron.position.y = 0.69;
-    consoleTbl.add(cApron);
-    [[-0.44, -0.17], [0.44, -0.17], [-0.44, 0.17], [0.44, 0.17]].forEach(([lx, lz], i) => {
-      const l = makeMesh(new THREE.CylinderGeometry(0.018, 0.014, 0.75, 8), mats.oakWarm, `CLeg_${i}`);
-      l.position.set(lx, 0.375, lz);
+    consoleTbl.position.set(HOUSE.xMax - 0.22, 0, 0.68);
+    const cTop = makeMesh(new THREE.BoxGeometry(0.42, 0.032, 1.06), mats.oakWarm, 'Console_Top');
+    cTop.position.y = 0.75;
+    const cApron = makeMesh(new THREE.BoxGeometry(0.36, 0.14, 0.98), mats.oakWarm, 'Console_Apron');
+    cApron.position.y = 0.665;
+    const cShelf = makeMesh(new THREE.BoxGeometry(0.34, 0.024, 0.96), mats.oakWarm, 'Console_BottomShelf');
+    cShelf.position.y = 0.20;
+    consoleTbl.add(cTop, cApron, cShelf);
+    // 2 recessed drawer fronts + small round knobs facing West (-X) into room
+    [-0.24, 0.24].forEach((dz, di) => {
+      const drw = makeMesh(new THREE.BoxGeometry(0.012, 0.105, 0.42), mats.oakLight, `Console_Drawer_${di}`);
+      drw.position.set(-0.184, 0.665, dz);
+      const knob = makeMesh(new THREE.SphereGeometry(0.014, 8, 8), mats.darkWoodTrim, `Console_Knob_${di}`);
+      knob.position.set(-0.198, 0.665, dz);
+      consoleTbl.add(drw, knob);
+    });
+    // 4 sturdy square tapered wood legs
+    [[-0.17, -0.47], [0.17, -0.47], [-0.17, 0.47], [0.17, 0.47]].forEach(([lx, lz], i) => {
+      const l = makeMesh(new THREE.BoxGeometry(0.042, 0.74, 0.042), mats.oakWarm, `CLeg_${i}`);
+      l.position.set(lx, 0.37, lz);
       consoleTbl.add(l);
     });
-    const stereoBox = makeMesh(new THREE.BoxGeometry(0.32, 0.14, 0.22), mats.darkMetal, 'Console_BlackBox');
-    stereoBox.position.set(-0.26, 0.845, 0.02);
+    // Dark electronics / stored box resting on lower wooden shelf (st_c_07, st_c_08!)
+    const lowBox = makeMesh(new THREE.BoxGeometry(0.24, 0.14, 0.34), mats.darkMetal, 'Console_LowerShelfBox');
+    lowBox.position.set(0.02, 0.28, -0.22);
+    tagClutter(lowBox);
+    consoleTbl.add(lowBox);
+    // Tabletop North end: matte-black boombox / stereo / printer unit + white paper/coasters & tiny votives (st_a_04, st_c_13!)
+    const stereoBox = makeMesh(new THREE.BoxGeometry(0.22, 0.15, 0.30), mats.darkMetal, 'Console_BlackBox');
+    stereoBox.position.set(0.04, 0.84, -0.32);
     tagClutter(stereoBox);
     consoleTbl.add(stereoBox);
-    const santa = makeMesh(new THREE.ConeGeometry(0.055, 0.19, 12), redBoxMat, 'Santa_Figurine');
-    santa.position.set(0.32, 0.87, 0.05);
-    tagClutter(santa);
-    consoleTbl.add(santa);
+    const whitePad = makeMesh(new THREE.BoxGeometry(0.14, 0.012, 0.18), mats.porcelain, 'Console_WhiteNote');
+    whitePad.position.set(-0.08, 0.772, -0.34);
+    whitePad.rotation.y = 0.16;
+    tagClutter(whitePad);
+    consoleTbl.add(whitePad);
+    [-0.14, -0.02].forEach((vz, vi) => {
+      const vot = makeMesh(new THREE.CylinderGeometry(0.022, 0.020, 0.045, 10), mats.porcelain, `Console_Votive_${vi}`);
+      vot.position.set(-0.06, 0.788, vz);
+      tagClutter(vot);
+      consoleTbl.add(vot);
+    });
+    // Tabletop Middle: TWO tall slender white taper candles in silver candlesticks (st_a_04, st_c_13!)
+    [0.08, 0.18].forEach((cz, ci) => {
+      const base = makeMesh(new THREE.CylinderGeometry(0.016, 0.032, 0.08, 10), mats.chrome, `Console_CandleHolder_${ci}`);
+      base.position.set(0.03 - ci * 0.04, 0.805, cz);
+      const candle = makeMesh(new THREE.CylinderGeometry(0.010, 0.011, 0.22 - ci * 0.02, 10), mats.porcelain, `Console_WhiteTaper_${ci}`);
+      candle.position.set(0.03 - ci * 0.04, 0.94 - ci * 0.01, cz);
+      tagClutter(base);
+      tagClutter(candle);
+      consoleTbl.add(base, candle);
+    });
+    // Tabletop South end (next to left sage curtain): Tall Swedish Christmas Santa / Gnome ("tomte") + small holiday accent (st_a_04, st_c_13!)
+    const tomteBody = makeMesh(new THREE.CylinderGeometry(0.045, 0.062, 0.15, 12), mats.greyUpholstery, 'Console_TomteBody');
+    tomteBody.position.set(0.04, 0.84, 0.36);
+    const tomteBeard = makeMesh(new THREE.ConeGeometry(0.042, 0.09, 10), mats.porcelain, 'Console_TomteBeard');
+    tomteBeard.rotation.x = Math.PI;
+    tomteBeard.position.set(-0.005, 0.88, 0.36);
+    const tomteHat = makeMesh(new THREE.ConeGeometry(0.052, 0.14, 12), redBoxMat, 'Console_TomteHat');
+    tomteHat.position.set(0.04, 0.985, 0.36);
+    tomteHat.rotation.z = 0.12;
+    const redAccent = makeMesh(new THREE.CylinderGeometry(0.030, 0.035, 0.09, 10), redBoxMat, 'Console_HolidayAccent');
+    redAccent.position.set(-0.05, 0.81, 0.28);
+    tagClutter(tomteBody);
+    tagClutter(tomteBeard);
+    tagClutter(tomteHat);
+    tagClutter(redAccent);
+    consoleTbl.add(tomteBody, tomteBeard, tomteHat, redAccent);
     dining.add(consoleTbl);
 
     // Compact White X-Leg Folding Metal Laundry Drying Rack placed flush parallel to North Wall under Gallery (exact scale & pose from rack_3.jpg!)
@@ -1279,10 +1352,10 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
     eastCollage.name = 'StairLanding_PhotoCollage_Router';
     // Left column: 3 large stacked landscape B&W frames; Right group: top slim dark bar + 2 square frames + 1 lower landscape frame (hall_1 & hall_3!)
     [
-      [3.12, 1.88, 0.48, 0.34, true], [3.12, 1.48, 0.48, 0.34, true], [3.12, 1.08, 0.48, 0.34, true],
-      [3.90, 1.66, 0.32, 0.075, false],
-      [3.74, 1.42, 0.24, 0.24, true], [4.06, 1.42, 0.24, 0.24, true],
-      [3.90, 1.14, 0.30, 0.21, true],
+      [3.24, 1.88, 0.46, 0.33, true], [3.24, 1.48, 0.46, 0.33, true], [3.24, 1.08, 0.46, 0.33, true],
+      [3.98, 1.66, 0.30, 0.075, false],
+      [3.82, 1.42, 0.23, 0.23, true], [4.14, 1.42, 0.23, 0.23, true],
+      [3.98, 1.14, 0.29, 0.21, true],
     ].forEach(([fz, fy, fw, fh, hasMat], i) => {
       const fr = makeMesh(new THREE.BoxGeometry(0.018, fh, fw), mats.darkMetal, `EastBW_Frame_${i}`);
       fr.position.set(HOUSE.xMax - 0.012, fy, fz);

@@ -292,13 +292,12 @@ export function buildRoomScene({ includeLights = true, doorOpenAngle = 0 } = {})
     }),
     skylightGlass: new THREE.MeshStandardMaterial({
       name: 'Skylight_DaylightGlass',
-      map: skyGlassTex,
-      emissive: 0xdbe8f8,
-      emissiveIntensity: 0.75,
-      roughness: 0.12,
-      metalness: 0.05,
+      color: 0xdbe9f6,
+      roughness: 0.06,
+      metalness: 0.14,
       transparent: true,
-      opacity: 0.92,
+      opacity: 0.22,
+      depthWrite: false,
       side: THREE.DoubleSide,
     }),
     veluxMetal: new THREE.MeshStandardMaterial({

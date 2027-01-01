@@ -4,7 +4,6 @@ import {
   createWoodGrainTexture,
   createBathroomWallTileTexture,
   createCeilingPanelTexture,
-  createExteriorViewTexture,
   createRedBrickTexture,
   createTerracottaTileTexture,
   createBeigeDiagonalTileTexture,
@@ -15,6 +14,7 @@ import {
   createDarkPanelingTexture,
   createDeckPlankTexture,
   createKitchenRunnerTexture,
+  createYellowSidingTexture,
 } from './textures.js';
 import { HOUSE } from './mainFloorBuilder.js';
 
@@ -100,6 +100,60 @@ function addDarkCasing(parent, { axis, fixedPos, s0, s1, height = 2.04, depth = 
   }
 }
 
+// Builds a true open-aperture glazed door (solid kick panel + top rail + left/right stiles + transparent/frosted glass + optional muntins)
+// Local space: width along X [-w/2..+w/2], height along Y [0..h], thickness along Z [-t/2..+t/2]
+function buildGlazedDoor({
+  width, height, thickness = 0.055,
+  winW, winY0, winY1,
+  doorMat, glassMat, muntinMat,
+  cols = 2, rows = 3, hBarYs = null,
+  name,
+}) {
+  const g = new THREE.Group();
+  g.name = name;
+  const stileW = (width - winW) / 2;
+  const topH = height - winY1;
+  const winH = winY1 - winY0;
+  const winMidY = (winY0 + winY1) / 2;
+
+  if (winY0 > 0.01) {
+    const bot = makeMesh(new THREE.BoxGeometry(width, winY0, thickness), doorMat, `${name}_KickPanel`);
+    bot.position.set(0, winY0 / 2, 0);
+    g.add(bot);
+  }
+  if (topH > 0.01) {
+    const top = makeMesh(new THREE.BoxGeometry(width, topH, thickness), doorMat, `${name}_TopRail`);
+    top.position.set(0, winY1 + topH / 2, 0);
+    g.add(top);
+  }
+  if (stileW > 0.01) {
+    [-width / 2 + stileW / 2, width / 2 - stileW / 2].forEach((sx, si) => {
+      const st = makeMesh(new THREE.BoxGeometry(stileW, winH, thickness), doorMat, `${name}_Stile_${si}`);
+      st.position.set(sx, winMidY, 0);
+      g.add(st);
+    });
+  }
+  const gl = makeMesh(new THREE.PlaneGeometry(winW, winH), glassMat, `${name}_Glass`);
+  gl.position.set(0, winMidY, 0);
+  gl.castShadow = false;
+  g.add(gl);
+
+  const mMat = muntinMat || doorMat;
+  for (let c = 1; c < cols; c++) {
+    const mx = -winW / 2 + (c / cols) * winW;
+    const mv = makeMesh(new THREE.BoxGeometry(0.024, winH, thickness * 0.72), mMat, `${name}_MulV_${c}`);
+    mv.position.set(mx, winMidY, 0);
+    g.add(mv);
+  }
+  const ys = hBarYs || Array.from({ length: Math.max(0, rows - 1) }, (_, r) => winY0 + ((r + 1) / rows) * winH);
+  ys.forEach((my, ri) => {
+    const mh = makeMesh(new THREE.BoxGeometry(winW, 0.024, thickness * 0.72), mMat, `${name}_MulH_${ri}`);
+    mh.position.set(0, my, 0);
+    g.add(mh);
+  });
+  return g;
+}
+
 export function buildNorthWingScene({ includeLights = true } = {}) {
   const root = new THREE.Group();
   root.name = 'North_Wing_And_Sunroom';
@@ -126,12 +180,11 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
   const deckTex = createDeckPlankTexture(false);
   deckTex.repeat.set(3.4, 3.2);
   const runnerTex = createKitchenRunnerTexture();
+  const yellowSidingTex = createYellowSidingTexture();
   const oakWoodTex = createWoodGrainTexture(192, 134, 72, 555);
   const walnutTex = createWoodGrainTexture(74, 50, 34, 565);
   const ceilTex = createCeilingPanelTexture();
   ceilTex.repeat.set(4.5, 4.5);
-  const eastViewTex = createExteriorViewTexture('east');
-  const westViewTex = createExteriorViewTexture('west');
 
   const mats = {
     floorOak: new THREE.MeshStandardMaterial({ name: 'North_OakParquet', map: oakTex, roughness: 0.42, metalness: 0.04 }),
@@ -149,14 +202,14 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     wallWhite: new THREE.MeshStandardMaterial({ name: 'North_WallOffWhite', color: 0xebe9e3, roughness: 0.86 }),
     wallBlue: new THREE.MeshStandardMaterial({ name: 'Laundry_SlateBlueWall', color: 0x4b6d8a, roughness: 0.85 }),
     wallYellow: new THREE.MeshStandardMaterial({ name: 'Utility_ButterYellowWall', color: 0xdcb964, roughness: 0.85 }),
-    wallYellowSiding: new THREE.MeshStandardMaterial({ name: 'Exterior_YellowWoodSiding', color: 0xd6bc62, roughness: 0.75 }),
+    wallYellowSiding: new THREE.MeshStandardMaterial({ name: 'Exterior_YellowWoodSiding', map: yellowSidingTex, roughness: 0.78 }),
     wallBrick: new THREE.MeshStandardMaterial({ name: 'Sunroom_RedBrickWall', map: brickTex, roughness: 0.86 }),
     wallDarkPanel: new THREE.MeshStandardMaterial({ name: 'Living_DarkWoodPaneling', map: darkPanelTex, roughness: 0.68 }),
     wallBathTile: new THREE.MeshStandardMaterial({ name: 'MainBath_WhiteTile', map: bathWallTex, roughness: 0.2 }),
     ceilingWhite: new THREE.MeshStandardMaterial({ name: 'North_CeilingWhite', map: ceilTex, roughness: 0.82 }),
-    polyRoof: new THREE.MeshStandardMaterial({ name: 'Sunroom_PolycarbonateRoof', color: 0xf4f7fa, roughness: 0.25, transparent: true, opacity: 0.56, side: THREE.DoubleSide }),
-    glassClear: new THREE.MeshStandardMaterial({ name: 'Glass_Clear', color: 0xcfe2f0, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.34, side: THREE.DoubleSide }),
-    glassFrosted: new THREE.MeshStandardMaterial({ name: 'Glass_Frosted', color: 0xdce8ee, roughness: 0.35, transparent: true, opacity: 0.68, side: THREE.DoubleSide }),
+    polyRoof: new THREE.MeshStandardMaterial({ name: 'Sunroom_PolycarbonateRoof', color: 0xf7f9fc, roughness: 0.28, transparent: true, opacity: 0.72, side: THREE.DoubleSide }),
+    glassClear: new THREE.MeshStandardMaterial({ name: 'Glass_Clear', color: 0xd4e6f4, roughness: 0.06, metalness: 0.14, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide }),
+    glassFrosted: new THREE.MeshStandardMaterial({ name: 'Glass_Frosted', color: 0xdce8ee, roughness: 0.35, transparent: true, opacity: 0.62, depthWrite: false, side: THREE.DoubleSide }),
     trimWhite: new THREE.MeshStandardMaterial({ name: 'North_TrimWhite', color: 0xf4f4f0, roughness: 0.45 }),
     doorWhite: new THREE.MeshStandardMaterial({ name: 'North_DoorWhite', color: 0xf5f4f0, roughness: 0.4 }),
     darkWood: new THREE.MeshStandardMaterial({ name: 'Walnut_DarkTrim', map: walnutTex, roughness: 0.52 }),
@@ -191,8 +244,8 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     firewood: new THREE.MeshStandardMaterial({ name: 'Split_Firewood', color: 0xb88b58, roughness: 0.88 }),
     curtainDark: new THREE.MeshStandardMaterial({ name: 'Living_FloralValance', color: 0x3b3536, roughness: 0.86 }),
     curtainGreySheer: new THREE.MeshStandardMaterial({ name: 'Kitchen_GreySheer', color: 0x9ea3aa, roughness: 0.85, transparent: true, opacity: 0.72 }),
-    viewEast: new THREE.MeshStandardMaterial({ name: 'North_ViewEast', map: eastViewTex, emissive: 0xd4e2f2, emissiveIntensity: 0.42, side: THREE.DoubleSide }),
-    viewWest: new THREE.MeshStandardMaterial({ name: 'North_ViewWest', map: westViewTex, emissive: 0xd8e8d8, emissiveIntensity: 0.38, side: THREE.DoubleSide }),
+    viewEast: new THREE.MeshStandardMaterial({ name: 'North_ViewEast', color: 0xd6e8f4, roughness: 0.06, metalness: 0.14, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide }),
+    viewWest: new THREE.MeshStandardMaterial({ name: 'North_ViewWest', color: 0xd6e8f4, roughness: 0.06, metalness: 0.14, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide }),
     plantGreen: new THREE.MeshStandardMaterial({ name: 'North_PlantGreen', color: 0x356936, roughness: 0.78 }),
   };
 
@@ -296,7 +349,7 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     uMatE.castShadow = false;
     floors.add(uMatE);
     const uMatSun = makeMesh(new THREE.BoxGeometry(0.84, 0.01, 0.54), mats.floorLaundry, 'Utility_SunroomDoormat');
-    uMatSun.position.set(-4.42, 0.007, -8.44);
+    uMatSun.position.set(-4.92, 0.007, -8.44);
     uMatSun.castShadow = false;
     floors.add(uMatSun);
     // Brick Sunroom Conservatory (4.89 x 3.15 m diagonal 45-deg terracotta tiles!)
@@ -365,16 +418,18 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       material: mats.wallBathTile,
       namePrefix: 'MainBath_TileE',
     }), 'z'));
-    const bathGlass = makeMesh(new THREE.PlaneGeometry(0.84, 1.14), mats.glassFrosted, 'MainBath_WinGlass');
+    // Unified mid-wall Main Bathroom East Window (2x2 centered cross at Y=1.46 + single frosted privacy glass + half-drawn roller blind! bath_5.jpg!)
+    const mbWinX = HOUSE.xMax + extT / 2; // 4.43 (exact mid-wall!)
+    const bathGlass = makeMesh(new THREE.PlaneGeometry(0.80, 1.10), mats.glassFrosted, 'MainBath_WinGlass');
     bathGlass.rotation.y = -Math.PI / 2;
-    bathGlass.position.set(HOUSE.xMax + 0.02, 1.46, -0.62);
+    bathGlass.position.set(mbWinX, 1.46, -0.62);
+    bathGlass.castShadow = false;
     g.add(bathGlass);
-    // Horizontal & vertical window mullions + half-drawn dark-grey roller blind (bath_5.jpg!)
-    const mbWinMulH = makeMesh(new THREE.BoxGeometry(0.05, 0.024, 0.86), mats.castIron, 'MainBath_WinMulH');
-    mbWinMulH.position.set(HOUSE.xMax + 0.005, 1.38, -0.62);
+    const mbWinMulH = makeMesh(new THREE.BoxGeometry(0.052, 0.026, 0.82), mats.darkWood, 'MainBath_WinMulH');
+    mbWinMulH.position.set(mbWinX, 1.46, -0.62);
     g.add(mbWinMulH);
-    const mbWinMulV = makeMesh(new THREE.BoxGeometry(0.04, 1.14, 0.022), mats.trimWhite, 'MainBath_WinMulV');
-    mbWinMulV.position.set(HOUSE.xMax + 0.01, 1.46, -0.62);
+    const mbWinMulV = makeMesh(new THREE.BoxGeometry(0.052, 1.12, 0.026), mats.darkWood, 'MainBath_WinMulV');
+    mbWinMulV.position.set(mbWinX, 1.46, -0.62);
     g.add(mbWinMulV);
     const mbBlind = makeMesh(new THREE.BoxGeometry(0.025, 0.50, 0.84), mats.greyGlossCab, 'MainBath_RollerBlind');
     mbBlind.position.set(HOUSE.xMax - 0.02, 1.78, -0.62);
@@ -401,28 +456,22 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     bathRad.position.set(HOUSE.xMax - 0.05, 0.46, -0.62);
     g.add(bathRad);
 
-    // White Front Entry Door with 6-Pane Frosted Upper Window Grid, Handle, Deadbolt & Two L-Shaped Black Doormats (foyer_6 & aud_foyer!)
-    const fDoor = makeMesh(new THREE.BoxGeometry(0.06, 2.06, 0.96), mats.doorWhite, 'Front_Entry_Door');
-    fDoor.position.set(HOUSE.xMax + 0.05, 1.03, -3.00);
-    g.add(fDoor);
-    const fDoorGlass = makeMesh(new THREE.BoxGeometry(0.07, 0.72, 0.52), mats.glassFrosted, 'FrontDoor_Window');
-    fDoorGlass.position.set(HOUSE.xMax + 0.05, 1.54, -3.00);
-    g.add(fDoorGlass);
-    // 6-pane white muntin grid (1 vertical + 2 horizontal bars) matching foyer_6.jpg!
-    const fdMulV = makeMesh(new THREE.BoxGeometry(0.076, 0.72, 0.022), mats.trimWhite, 'FrontDoor_MulV');
-    fdMulV.position.set(HOUSE.xMax + 0.05, 1.54, -3.00);
-    g.add(fdMulV);
-    [1.42, 1.66].forEach((my, mi) => {
-      const fdMulH = makeMesh(new THREE.BoxGeometry(0.076, 0.022, 0.52), mats.trimWhite, `FrontDoor_MulH_${mi}`);
-      fdMulH.position.set(HOUSE.xMax + 0.05, my, -3.00);
-      g.add(fdMulH);
+    // White Front Entry Door with TRUE Open-Aperture 6-Pane Frosted Window Grid (identical inside Foyer & outside Porch #45! foyer_6 & ext_09!)
+    const fDoor = buildGlazedDoor({
+      width: 0.96, height: 2.06, thickness: 0.06,
+      winW: 0.50, winY0: 1.20, winY1: 1.88,
+      doorMat: mats.doorWhite, glassMat: mats.glassFrosted, muntinMat: mats.trimWhite,
+      cols: 2, rows: 3, name: 'Front_Entry_Door',
     });
+    fDoor.rotation.y = Math.PI / 2;
+    fDoor.position.set(HOUSE.xMax + 0.08, 0, -3.00);
+    g.add(fDoor);
     const fDoorHdl = makeMesh(new THREE.BoxGeometry(0.08, 0.02, 0.12), mats.chrome, 'FrontDoor_Handle');
-    fDoorHdl.position.set(HOUSE.xMax - 0.01, 1.00, -3.36);
+    fDoorHdl.position.set(HOUSE.xMax + 0.01, 1.00, -3.36);
     g.add(fDoorHdl);
     const fDoorLock = makeMesh(new THREE.CylinderGeometry(0.018, 0.018, 0.03, 12), mats.chrome, 'FrontDoor_Deadbolt');
     fDoorLock.rotation.z = Math.PI / 2;
-    fDoorLock.position.set(HOUSE.xMax + 0.01, 1.12, -3.38);
+    fDoorLock.position.set(HOUSE.xMax + 0.03, 1.12, -3.38);
     g.add(fDoorLock);
     // Two black rectangular doormats arranged in an L-shape on the beige diagonal tiles (aud_foyer.jpg & kent_3.jpg!)
     const doormatE = makeMesh(new THREE.BoxGeometry(0.54, 0.01, 0.84), mats.castIron, 'Front_Doormat_East');
@@ -434,21 +483,35 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     doormatN.castShadow = false;
     g.add(doormatN);
 
-    // Kitchen East Window with Dark Wood 2-Bay Frame, Black Curtain Rod, Sheer Grey Curtains, Plants, Candlesticks & Glowing Advent Star (kit_4.jpg!)
-    const kWinFrame = makeMesh(new THREE.BoxGeometry(0.16, 0.045, 1.46), mats.trimWhite, 'Kitchen_WinSill');
+    // Kitchen East Twin-Bay Window: unified mid-wall dark-wood frame + center mullion + 2x2 muntins per bay + single transparent glass (kit_4 & gar_19!)
+    const kWinX = HOUSE.xMax + extT / 2; // 4.43 (exact mid-wall!)
+    const kWinFrame = makeMesh(new THREE.BoxGeometry(0.18, 0.045, 1.46), mats.trimWhite, 'Kitchen_WinSill');
     kWinFrame.position.set(HOUSE.xMax + 0.01, 0.82, -5.95);
     g.add(kWinFrame);
-    const kGlass = makeMesh(new THREE.PlaneGeometry(1.38, 1.22), mats.viewEast, 'Kitchen_WinGlass');
+    const kGlass = makeMesh(new THREE.PlaneGeometry(1.36, 1.20), mats.viewEast, 'Kitchen_WinGlass');
     kGlass.rotation.y = -Math.PI / 2;
-    kGlass.position.set(HOUSE.xMax + 0.04, 1.44, -5.95);
+    kGlass.position.set(kWinX, 1.44, -5.95);
+    kGlass.castShadow = false;
     g.add(kGlass);
-    // Dark wood center mullion & perimeter frame inside East Kitchen window (kit_4.jpg!)
-    const kWinMulV = makeMesh(new THREE.BoxGeometry(0.08, 1.24, 0.07), mats.darkWood, 'Kitchen_WinMulV');
-    kWinMulV.position.set(HOUSE.xMax + 0.01, 1.44, -5.95);
+    // Dark wood center mullion, perimeter frame & matched 2x2 muntins in each bay (kit_4.jpg & gar_19!)
+    const kWinMulV = makeMesh(new THREE.BoxGeometry(0.12, 1.24, 0.078), mats.darkWood, 'Kitchen_WinMulV');
+    kWinMulV.position.set(kWinX, 1.44, -5.95);
     g.add(kWinMulV);
-    const kWinHead = makeMesh(new THREE.BoxGeometry(0.08, 0.06, 1.42), mats.darkWood, 'Kitchen_WinHead');
-    kWinHead.position.set(HOUSE.xMax + 0.01, 2.04, -5.95);
+    const kWinHead = makeMesh(new THREE.BoxGeometry(0.12, 0.055, 1.40), mats.darkWood, 'Kitchen_WinHead');
+    kWinHead.position.set(kWinX, 2.035, -5.95);
     g.add(kWinHead);
+    [-6.625, -5.275].forEach((kz, ki) => {
+      const kSide = makeMesh(new THREE.BoxGeometry(0.12, 1.24, 0.05), mats.darkWood, `Kitchen_WinSide_${ki}`);
+      kSide.position.set(kWinX, 1.44, kz);
+      g.add(kSide);
+    });
+    [-6.31, -5.59].forEach((bz, bi) => {
+      const kmV = makeMesh(new THREE.BoxGeometry(0.052, 1.18, 0.026), mats.darkWood, `Kitchen_BayMulV_${bi}`);
+      kmV.position.set(kWinX, 1.44, bz);
+      const kmH = makeMesh(new THREE.BoxGeometry(0.052, 0.026, 0.62), mats.darkWood, `Kitchen_BayMulH_${bi}`);
+      kmH.position.set(kWinX, 1.44, bz);
+      g.add(kmV, kmH);
+    });
     // Black curtain rod spanning above East Kitchen window + gathered sheer grey curtains
     const kRod = makeMesh(new THREE.CylinderGeometry(0.012, 0.012, 2.06, 10), mats.castIron, 'Kitchen_CurtainRod');
     kRod.rotation.x = Math.PI / 2;
@@ -495,14 +558,18 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       namePrefix: 'Utility_EastExtWall',
     }));
     addDarkCasing(g, { axis: 'z', fixedPos: NORTH.xUtilE + 0.02, s0: -9.42, s1: -8.58, height: 2.06, depth: 0.06, mat: mats.darkWood, name: 'Utility_BackDoorCasing' });
-    const utilBackDoor = makeMesh(new THREE.BoxGeometry(0.06, 2.04, 0.83), mats.darkWood, 'Utility_BackDoor');
-    utilBackDoor.position.set(NORTH.xUtilE + 0.05, 1.02, -9.00);
+    // True open-aperture dark-brown glazed East back door (transparent onto driveway!)
+    const utilBackDoor = buildGlazedDoor({
+      width: 0.83, height: 2.04, thickness: 0.06,
+      winW: 0.48, winY0: 1.01, winY1: 1.87,
+      doorMat: mats.darkWood, glassMat: mats.glassClear, muntinMat: mats.darkWood,
+      cols: 1, rows: 1, name: 'Utility_BackDoor',
+    });
+    utilBackDoor.rotation.y = Math.PI / 2;
+    utilBackDoor.position.set(NORTH.xUtilE + 0.08, 0, -9.00);
     g.add(utilBackDoor);
-    const utilDoorGlass = makeMesh(new THREE.BoxGeometry(0.07, 0.86, 0.48), mats.viewEast, 'Utility_BackDoorGlass');
-    utilDoorGlass.position.set(NORTH.xUtilE + 0.05, 1.44, -9.00);
-    g.add(utilDoorGlass);
     const utilDoorHdl = makeMesh(new THREE.BoxGeometry(0.08, 0.02, 0.11), mats.chrome, 'Utility_BackDoorHandle');
-    utilDoorHdl.position.set(NORTH.xUtilE - 0.01, 1.00, -9.32);
+    utilDoorHdl.position.set(NORTH.xUtilE + 0.01, 1.00, -9.32);
     g.add(utilDoorHdl);
     const utilDoorLock = makeMesh(new THREE.CylinderGeometry(0.016, 0.016, 0.03, 10), mats.chrome, 'Utility_BackDoorLock');
     utilDoorLock.rotation.z = Math.PI / 2;
@@ -581,34 +648,72 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       namePrefix: 'Laundry_BlueLinerW',
     }));
 
-    // Yellow Vertical Wood Cladding on Sunroom East wall (X = -3.91, Z: -8.00..-4.85) matching aud_sunroom_2!
-    const yellowCladN = makeMesh(new THREE.BoxGeometry(0.02, H, 0.65), mats.wallYellowSiding, 'Sunroom_YellowSiding_N');
-    yellowCladN.position.set(HOUSE.xMin - extT - 0.01, H / 2, -7.675);
-    g.add(yellowCladN);
-    const yellowCladS = makeMesh(new THREE.BoxGeometry(0.02, H, 1.55), mats.wallYellowSiding, 'Sunroom_YellowSiding_S');
-    yellowCladS.position.set(HOUSE.xMin - extT - 0.01, H / 2, -5.625);
-    g.add(yellowCladS);
-    const yellowCladLow = makeMesh(new THREE.BoxGeometry(0.02, 0.88, 0.96), mats.wallYellowSiding, 'Sunroom_YellowSiding_Low');
-    yellowCladLow.position.set(HOUSE.xMin - extT - 0.01, 0.44, -6.875);
-    g.add(yellowCladLow);
+    // Yellow Vertical Board-and-Batten Siding on Sunroom East wall (X = -3.932 to avoid Z-fighting with Siding_West!) + Laundry Window exterior trim & white eave soffit (sun_02, sun_06, sun_07!)
+    const xSunSiding = HOUSE.xMin - extT - 0.022; // -3.932
+    function addSunYellowPatch(z0, z1, y0, y1, name) {
+      const len = z1 - z0;
+      const ph = y1 - y0;
+      const geo = new THREE.BoxGeometry(0.012, ph, len);
+      const uv = geo.attributes.uv;
+      for (let i = 0; i < uv.count; i++) {
+        uv.setXY(i, uv.getX(i) * (len / 1.55), uv.getY(i) * (ph / 2.4));
+      }
+      const m = makeMesh(geo, mats.wallYellowSiding, name);
+      m.position.set(xSunSiding, (y0 + y1) / 2, (z0 + z1) / 2);
+      g.add(m);
+    }
+    addSunYellowPatch(-8.00, -7.35, 0.00, H, 'Sunroom_YellowSiding_N');
+    addSunYellowPatch(-6.40, -4.85, 0.00, H, 'Sunroom_YellowSiding_S');
+    addSunYellowPatch(-7.35, -6.40, 0.00, 0.88, 'Sunroom_YellowSiding_Low');
+    addSunYellowPatch(-7.35, -6.40, 2.02, H, 'Sunroom_YellowSiding_Head');
 
-    // Panoramic Living Room Window mullions (2x2 spröjs grids!), recessed radiator box, plants, brass pot, 2 Advent candelabra & patio door!
-    const panGlass = makeMesh(new THREE.PlaneGeometry(2.34, 1.26), mats.glassClear, 'Living_PanoramicGlass');
+    // Crisp wide white exterior window casing + dark-brown 2x2 sash on Blue Laundry window facing into Sunroom (sun_06, sun_07!)
+    const lwTrim = 0.095;
+    const lwMidZ = (-7.35 - 6.40) / 2; // -6.875
+    const lwW = 0.95;
+    const lwH = 1.14; // 0.88..2.02
+    const lwMidY = (0.88 + 2.02) / 2; // 1.45
+    const lwX = xSunSiding - 0.014;
+    const lwTop = makeMesh(new THREE.BoxGeometry(0.024, lwTrim, lwW + lwTrim * 2), mats.trimWhite, 'Sunroom_LaundryWinTrim_Top');
+    lwTop.position.set(lwX, 2.02 + lwTrim / 2, lwMidZ);
+    g.add(lwTop);
+    const lwBot = makeMesh(new THREE.BoxGeometry(0.028, 0.04, lwW + lwTrim * 2), mats.trimWhite, 'Sunroom_LaundryWinTrim_Bot');
+    lwBot.position.set(lwX, 0.86, lwMidZ);
+    g.add(lwBot);
+    [-7.35 - lwTrim / 2, -6.40 + lwTrim / 2].forEach((tz, ti) => {
+      const side = makeMesh(new THREE.BoxGeometry(0.024, lwH + lwTrim, lwTrim), mats.trimWhite, `Sunroom_LaundryWinTrim_Side_${ti}`);
+      side.position.set(lwX, lwMidY + lwTrim / 2 - 0.02, tz);
+      g.add(side);
+    });
+    // Dark metal exterior drip sill on Sunroom side of Blue Laundry window (unified mid-wall dark sash, 2x2 muntins & single glass live in Laundry_Win below!)
+    const lwSill = makeMesh(new THREE.BoxGeometry(0.09, 0.018, lwW + 0.04), mats.castIron, 'Sunroom_LaundryDripSill');
+    lwSill.position.set(xSunSiding - 0.02, 0.885, lwMidZ);
+    g.add(lwSill);
+
+    // White boxed house roof-eave soffit overhang running along top of East yellow wall inside Sunroom (sun_02, sun_06, sun_07!)
+    const eastSoffit = makeMesh(new THREE.BoxGeometry(0.32, 0.22, NORTH.zSunS - NORTH.zKitN), mats.trimWhite, 'Sunroom_EastWhiteEaveSoffit');
+    eastSoffit.position.set(xSunSiding - 0.16, H - 0.02, (NORTH.zKitN + NORTH.zSunS) / 2);
+    g.add(eastSoffit);
+
+    // Panoramic Living Room 2-Bay Window: unified mid-wall 2x3 spröjs grids & single transparent glass (identical inside aud_living_dining & outside cal_west_full!)
+    const livWinX = HOUSE.xMin - extT / 2; // -3.83 (exact mid-wall!)
+    const panGlass = makeMesh(new THREE.PlaneGeometry(2.34, 1.24), mats.glassClear, 'Living_PanoramicGlass');
     panGlass.rotation.y = Math.PI / 2;
-    panGlass.position.set(HOUSE.xMin - 0.05, 1.42, -2.60);
+    panGlass.position.set(livWinX, 1.42, -2.60);
+    panGlass.castShadow = false;
     g.add(panGlass);
 
-    // Central dark-wood structural mullion + crisp 2x2 slender window muntin bars (spröjs, liv_1 & liv_3!)
+    // Central dark-wood structural mullion + crisp unified 2x3 dark-brown window muntin bars per bay (cal_west_full & aud_living_dining!)
     const mulMid = makeMesh(new THREE.BoxGeometry(0.14, 1.28, 0.085), mats.darkWood, 'Living_WinMullion_Mid');
-    mulMid.position.set(HOUSE.xMin - 0.04, 1.42, -2.60);
+    mulMid.position.set(livWinX, 1.42, -2.60);
     g.add(mulMid);
     [-3.19, -2.01].forEach((mz, mi) => {
-      const mV = makeMesh(new THREE.BoxGeometry(0.03, 1.26, 0.02), mats.castIron, `Living_SprojsV_${mi}`);
-      mV.position.set(HOUSE.xMin - 0.04, 1.42, mz);
+      const mV = makeMesh(new THREE.BoxGeometry(0.052, 1.24, 0.026), mats.darkWood, `Living_SprojsV_${mi}`);
+      mV.position.set(livWinX, 1.42, mz);
       g.add(mV);
-      [1.22, 1.66].forEach((my, yi) => {
-        const mH = makeMesh(new THREE.BoxGeometry(0.03, 0.02, 1.14), mats.castIron, `Living_SprojsH_${mi}_${yi}`);
-        mH.position.set(HOUSE.xMin - 0.04, my, mz);
+      [1.20, 1.64].forEach((my, yi) => {
+        const mH = makeMesh(new THREE.BoxGeometry(0.052, 0.026, 1.12), mats.darkWood, `Living_SprojsH_${mi}_${yi}`);
+        mH.position.set(livWinX, my, mz);
         g.add(mH);
       });
     });
@@ -662,20 +767,17 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     brassPot.position.set(HOUSE.xMin + 0.11, 0.865, -2.82);
     g.add(brassPot);
 
-    // Living Room Glass Patio Door opening onto Wooden Deck (Z: -4.70..-3.85, 6-pane glass grid + doormat!)
-    const patioDoor = makeMesh(new THREE.BoxGeometry(0.08, 2.08, 0.87), mats.darkWood, 'Living_PatioDoorFrame');
-    patioDoor.position.set(HOUSE.xMin - 0.06, 1.04, -4.275);
-    const patioGlass = makeMesh(new THREE.BoxGeometry(0.09, 1.56, 0.66), mats.glassClear, 'Living_PatioDoorGlass');
-    patioGlass.position.set(HOUSE.xMin - 0.06, 1.24, -4.275);
-    g.add(patioDoor, patioGlass);
-    const pdMulV = makeMesh(new THREE.BoxGeometry(0.095, 1.56, 0.022), mats.trimWhite, 'PatioDoor_MulV');
-    pdMulV.position.set(HOUSE.xMin - 0.06, 1.24, -4.275);
-    g.add(pdMulV);
-    [0.98, 1.50].forEach((py, pi) => {
-      const pdMulH = makeMesh(new THREE.BoxGeometry(0.095, 0.022, 0.66), mats.trimWhite, `PatioDoor_MulH_${pi}`);
-      pdMulH.position.set(HOUSE.xMin - 0.06, py, -4.275);
-      g.add(pdMulH);
+    // Living Room Glass Patio Door opening onto Wooden Deck: TRUE open-aperture 6-pane dark-brown glazed door aligned with panoramic bars! (cal_west_full & aud_living_dining!)
+    const patioDoor = buildGlazedDoor({
+      width: 0.85, height: 2.06, thickness: 0.07,
+      winW: 0.67, winY0: 0.64, winY1: 1.98,
+      doorMat: mats.darkWood, glassMat: mats.glassClear, muntinMat: mats.darkWood,
+      cols: 2, rows: 3, hBarYs: [1.20, 1.64],
+      name: 'Living_PatioDoor',
     });
+    patioDoor.rotation.y = Math.PI / 2;
+    patioDoor.position.set(livWinX, 0, -4.275);
+    g.add(patioDoor);
     const patioMat = makeMesh(new THREE.BoxGeometry(0.46, 0.01, 0.72), mats.brownLeather, 'Living_PatioDoormat');
     patioMat.position.set(HOUSE.xMin + 0.28, 0.008, -4.275);
     patioMat.castShadow = false;
@@ -700,27 +802,28 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     nwPortCanvas.position.set(HOUSE.xMin + 0.032, 1.56, -5.22);
     g.add(nwPortCanvas);
 
-    // Blue Laundry Window: Dark-Walnut Perimeter Frame, 2x2 Muntin Cross (spröjs), Semi-Sheer Half-Pulled White Roller Blind & Compact Radiator (laun_3 & laun_12!)
-    const launGlass = makeMesh(new THREE.PlaneGeometry(0.93, 1.12), mats.glassClear, 'Laundry_WinGlass');
+    // Blue Laundry Window: unified mid-wall dark-wood perimeter sash, 2x2 muntin cross & single transparent glass looking into Sunroom! (sun_06, sun_07, laun_3 & laun_12!)
+    const launWinX = HOUSE.xMin - extT / 2; // -3.83 (exact mid-wall!)
+    const launGlass = makeMesh(new THREE.PlaneGeometry(0.91, 1.10), mats.glassClear, 'Laundry_WinGlass');
     launGlass.rotation.y = Math.PI / 2;
-    launGlass.position.set(HOUSE.xMin - 0.05, 1.45, -6.875);
+    launGlass.position.set(launWinX, 1.45, -6.875);
+    launGlass.castShadow = false;
     g.add(launGlass);
-    // Dark-walnut perimeter casing & 2x2 muntin cross (laun_3 & laun_12!)
-    [2.02, 0.88].forEach((wy, wi) => {
-      const fH = makeMesh(new THREE.BoxGeometry(0.11, 0.048, 1.02), mats.darkWood, `Laundry_WinFrameH_${wi}`);
-      fH.position.set(HOUSE.xMin - 0.02, wy, -6.875);
+    [1.995, 0.905].forEach((wy, wi) => {
+      const fH = makeMesh(new THREE.BoxGeometry(0.14, 0.052, 0.96), mats.darkWood, `Laundry_WinFrameH_${wi}`);
+      fH.position.set(launWinX, wy, -6.875);
       g.add(fH);
     });
-    [-7.36, -6.39].forEach((wz, wi) => {
-      const fV = makeMesh(new THREE.BoxGeometry(0.11, 1.18, 0.048), mats.darkWood, `Laundry_WinFrameV_${wi}`);
-      fV.position.set(HOUSE.xMin - 0.02, 1.45, wz);
+    [-7.325, -6.425].forEach((wz, wi) => {
+      const fV = makeMesh(new THREE.BoxGeometry(0.14, 1.14, 0.052), mats.darkWood, `Laundry_WinFrameV_${wi}`);
+      fV.position.set(launWinX, 1.45, wz);
       g.add(fV);
     });
-    const launMulV = makeMesh(new THREE.BoxGeometry(0.045, 1.12, 0.026), mats.darkWood, 'Laundry_WinMulV');
-    launMulV.position.set(HOUSE.xMin - 0.03, 1.45, -6.875);
+    const launMulV = makeMesh(new THREE.BoxGeometry(0.052, 1.10, 0.028), mats.darkWood, 'Laundry_WinMulV');
+    launMulV.position.set(launWinX, 1.45, -6.875);
     g.add(launMulV);
-    const launMulH = makeMesh(new THREE.BoxGeometry(0.045, 0.026, 0.94), mats.darkWood, 'Laundry_WinMulH');
-    launMulH.position.set(HOUSE.xMin - 0.03, 1.45, -6.875);
+    const launMulH = makeMesh(new THREE.BoxGeometry(0.052, 0.028, 0.91), mats.darkWood, 'Laundry_WinMulH');
+    launMulH.position.set(launWinX, 1.45, -6.875);
     g.add(launMulH);
     // Semi-sheer white roller blind pulled halfway down + top roller tube & bottom rail (laun_3 & laun_12!)
     const launBlindMat = new THREE.MeshStandardMaterial({ color: 0xf4f5f2, roughness: 0.65, transparent: true, opacity: 0.84 });
@@ -764,9 +867,9 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     utilN.position.set((NORTH.xUtilW + NORTH.xUtilE) / 2, H / 2, NORTH.zUtilN - extT / 2);
     g.add(utilN);
 
-    // Yellow Utility Corridor West End Wall (X = -5.84, Z: -9.65 .. -8.00) with White Built-In Double Closet on South Half! (util_4, util_13, util_15!)
-    const utilW = makeMesh(new THREE.BoxGeometry(extT, H, Math.abs(NORTH.zUtilN - NORTH.zKitN) + extT), mats.wallYellow, 'Utility_WestWall');
-    utilW.position.set(NORTH.xUtilW - extT / 2, H / 2, (NORTH.zUtilN + NORTH.zKitN) / 2);
+    // Yellow Utility Corridor West End Wall (X = -5.84, Z: -9.81 .. -8.16, stopping cleanly behind Sunroom Red Brick Wall!)
+    const utilW = makeMesh(new THREE.BoxGeometry(extT, H, Math.abs(NORTH.zUtilN - NORTH.zKitN)), mats.wallYellow, 'Utility_WestWall');
+    utilW.position.set(NORTH.xUtilW - extT / 2, H / 2, (NORTH.zUtilN + NORTH.zKitN) / 2 - extT);
     g.add(utilW);
     const endCloset = makeMesh(new THREE.BoxGeometry(0.04, 2.12, 0.86), mats.doorWhite, 'Utility_EndDoubleCloset');
     endCloset.position.set(NORTH.xUtilW + 0.022, 1.06, -8.56);
@@ -859,90 +962,168 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
   // 2d. Sunroom Conservatory Sliding Glass Walls (South Z=-4.85 & West X=-8.80) + Red Brick North Wall (Z=-8.00)
   {
     const xSunE = HOUSE.xMin - extT; // -3.91 (outer West face of main house wall!)
-    // Red Brick Wall separating Sunroom from Yellow Utility Corridor (Z = -8.00, X: -8.80 .. -3.91) with 6-pane glass door!
-    // Extends up to H + 0.16 to seal cleanly against the pitched polycarbonate Sunroom roof!
+    // Red Brick Wall separating Sunroom from Yellow Utility Corridor (Z = -8.00, X: -8.80 .. -3.91) with 6-pane glass door at X=-5.32..-4.52
+    // Leaving an authentic ~61 cm exposed red brick pier East of the door for the outdoor sink, white light switch & bulkhead lamp (sun_02, sun_07!)
     const brickWall = new THREE.Group();
     brickWall.name = 'Sunroom_RedBrick_Wall';
-    brickWall.add(buildWallWithOpenings({
+    const brickSegs = buildWallWithOpenings({
       axis: 'x',
       fixedPos: NORTH.zKitN - extT / 2,
       start: NORTH.xSunW - extT,
       end: xSunE + extT,
       height: H + 0.16,
       thickness: extT,
-      openings: [{ s0: -4.82, s1: -4.02, y0: 0, y1: 2.04 }], // 6-pane glass door from Yellow Corridor!
+      openings: [{ s0: -5.32, s1: -4.52, y0: 0, y1: 2.04 }], // 6-pane glass door from Yellow Corridor!
       material: mats.wallBrick,
       namePrefix: 'Sunroom_Brick',
-    }));
-
-    // Dark-brown 6-pane glass door slightly ajar into Sunroom (aud_sunroom_1!)
-    const sDoorPivot = new THREE.Group();
-    sDoorPivot.position.set(-4.80, 0, NORTH.zKitN);
-    sDoorPivot.rotation.y = 0.72;
-    const sDoor = makeMesh(new THREE.BoxGeometry(0.78, 2.02, 0.05), mats.darkWood, 'Sunroom_6PaneDoor');
-    sDoor.position.set(0.39, 1.01, 0);
-    sDoorPivot.add(sDoor);
-    const sDoorG = makeMesh(new THREE.BoxGeometry(0.58, 1.18, 0.06), mats.glassClear, 'Sunroom_6PaneGlass');
-    sDoorG.position.set(0.39, 1.32, 0);
-    sDoorPivot.add(sDoorG);
-    const sGridV = makeMesh(new THREE.BoxGeometry(0.028, 1.18, 0.066), mats.darkWood, 'Sunroom_DoorMuntinV');
-    sGridV.position.set(0.39, 1.32, 0);
-    sDoorPivot.add(sGridV);
-    [1.12, 1.52].forEach((gy, gi) => {
-      const sGridH = makeMesh(new THREE.BoxGeometry(0.58, 0.028, 0.066), mats.darkWood, `Sunroom_DoorMuntinH_${gi}`);
-      sGridH.position.set(0.39, gy, 0);
-      sDoorPivot.add(sGridH);
     });
+    // World-proportioned UVs so every red brick across the West span, door header & East pier has uniform real brick proportions!
+    brickSegs.children.forEach((m) => {
+      if (!m.geometry || !m.geometry.parameters) return;
+      const bw = m.geometry.parameters.width || 1;
+      const bh = m.geometry.parameters.height || 1;
+      const uv = m.geometry.attributes.uv;
+      for (let i = 0; i < uv.count; i++) {
+        uv.setXY(i, uv.getX(i) * (bw / 3.2), uv.getY(i) * (bh / 1.85));
+      }
+      uv.needsUpdate = true;
+    });
+    brickWall.add(brickSegs);
+
+    // Dark-brown recessed outer door frame jamb & warm oak threshold strip (sun_02, sun_07!)
+    addDarkCasing(brickWall, { axis: 'x', fixedPos: NORTH.zKitN - 0.03, s0: -5.32, s1: -4.52, height: 2.04, depth: 0.09, mat: mats.darkWood, name: 'Sunroom_DoorOuterJamb' });
+    const sThresh = makeMesh(new THREE.BoxGeometry(0.82, 0.018, 0.18), mats.oakWood, 'Sunroom_DoorOakThreshold');
+    sThresh.position.set(-4.92, 0.009, NORTH.zKitN - 0.06);
+    brickWall.add(sThresh);
+
+    // Dark-brown TRUE open-aperture 6-pane glass door swung ajar SOUTH (+Z) into Sunroom (hinged West jamb X=-5.30, see-through into Yellow Utility! sun_02, sun_07, aud_sunroom_2!)
+    const sDoorPivot = new THREE.Group();
+    sDoorPivot.position.set(-5.30, 0, NORTH.zKitN);
+    sDoorPivot.rotation.y = -1.24;
+    const sDoor = buildGlazedDoor({
+      width: 0.78, height: 2.02, thickness: 0.05,
+      winW: 0.56, winY0: 0.73, winY1: 1.91,
+      doorMat: mats.darkWood, glassMat: mats.glassClear, muntinMat: mats.darkWood,
+      cols: 2, rows: 3, name: 'Sunroom_6PaneDoor',
+    });
+    sDoor.position.set(0.39, 0, 0);
+    sDoorPivot.add(sDoor);
+    // Brushed chrome door lever handle, rose escutcheon & upper cylinder deadbolt lock (sun_07!)
+    const sHdlPlate = makeMesh(new THREE.CylinderGeometry(0.024, 0.024, 0.072, 12), mats.chrome, 'Sunroom_DoorHandleRose');
+    sHdlPlate.rotation.x = Math.PI / 2;
+    sHdlPlate.position.set(0.70, 0.99, 0);
+    const sHdlBar = makeMesh(new THREE.BoxGeometry(0.11, 0.018, 0.018), mats.chrome, 'Sunroom_DoorHandleLever');
+    sHdlBar.position.set(0.65, 0.99, 0.055);
+    const sHdlBarB = makeMesh(new THREE.BoxGeometry(0.11, 0.018, 0.018), mats.chrome, 'Sunroom_DoorHandleLeverBack');
+    sHdlBarB.position.set(0.65, 0.99, -0.055);
+    const sLockCyl = makeMesh(new THREE.CylinderGeometry(0.016, 0.016, 0.068, 12), mats.chrome, 'Sunroom_DoorDeadbolt');
+    sLockCyl.rotation.x = Math.PI / 2;
+    sLockCyl.position.set(0.70, 1.09, 0);
+    sDoorPivot.add(sHdlPlate, sHdlBar, sHdlBarB, sLockCyl);
     brickWall.add(sDoorPivot);
 
-    // Two white round outdoor bulkhead lamps on the Red Brick wall
-    [-5.12, -7.75].forEach((bx, i) => {
-      const bLamp = makeMesh(new THREE.CylinderGeometry(0.11, 0.11, 0.06, 16), mats.lampGlow, `Sunroom_BulkheadLamp_${i}`);
-      bLamp.rotation.x = Math.PI / 2;
-      bLamp.position.set(bx, 2.02, NORTH.zKitN + 0.03);
-      brickWall.add(bLamp);
+    // Three authentic white round caged outdoor bulkhead lamps along Red Brick North wall (sun_01, sun_02, sun_04, sun_05, sun_07, aud_sunroom_2!)
+    // #0 on East brick pier above outdoor sink (-4.22), #1 center-west above firewood/chairs (-6.45), #2 West above upside-down table (-8.12)
+    [-4.22, -6.45, -8.12].forEach((bx, i) => {
+      const lampGrp = new THREE.Group();
+      lampGrp.name = `Sunroom_BulkheadLamp_${i}`;
+      lampGrp.position.set(bx, 1.92, NORTH.zKitN + 0.005);
+      const baseRing = makeMesh(new THREE.CylinderGeometry(0.135, 0.14, 0.028, 20), mats.trimWhite, `SunLamp_Base_${i}`);
+      baseRing.rotation.x = Math.PI / 2;
+      baseRing.position.z = 0.014;
+      const dome = makeMesh(new THREE.SphereGeometry(0.105, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), mats.lampGlow, `SunLamp_Dome_${i}`);
+      dome.rotation.x = Math.PI / 2;
+      dome.position.z = 0.022;
+      const cageV = makeMesh(new THREE.TorusGeometry(0.112, 0.008, 6, 18, Math.PI), mats.trimWhite, `SunLamp_CageV_${i}`);
+      cageV.rotation.y = Math.PI / 2;
+      cageV.position.z = 0.022;
+      const cageH = makeMesh(new THREE.TorusGeometry(0.112, 0.008, 6, 18, Math.PI), mats.trimWhite, `SunLamp_CageH_${i}`);
+      cageH.position.z = 0.022;
+      const collar = makeMesh(new THREE.TorusGeometry(0.108, 0.012, 8, 20), mats.trimWhite, `SunLamp_Collar_${i}`);
+      collar.position.z = 0.026;
+      lampGrp.add(baseRing, dome, cageV, cageH, collar);
+      brickWall.add(lampGrp);
     });
+
+    // Small white square wall light switch on East red brick pier beside sink (sun_02, sun_07!)
+    const sunSwitch = makeMesh(new THREE.BoxGeometry(0.085, 0.085, 0.032), mats.trimWhite, 'Sunroom_BrickLightSwitch');
+    sunSwitch.position.set(-4.44, 1.06, NORTH.zKitN + 0.016);
+    brickWall.add(sunSwitch);
+
+    // Coiled white electrical power cord loop on red brick wall above middle bulkhead lamp feeding ceiling infrared heater (aud_sunroom_2!)
+    const cordLoop = makeMesh(new THREE.TorusGeometry(0.095, 0.006, 6, 20), mats.trimWhite, 'Sunroom_HeaterWallCordLoop');
+    cordLoop.position.set(-6.68, 2.15, NORTH.zKitN + 0.014);
+    const cordLead = makeMesh(new THREE.CylinderGeometry(0.005, 0.005, 0.34, 6), mats.trimWhite, 'Sunroom_HeaterCordLead');
+    cordLead.rotation.x = Math.PI / 2;
+    cordLead.rotation.z = -0.22;
+    cordLead.position.set(-6.61, 2.27, NORTH.zKitN + 0.16);
+    brickWall.add(cordLoop, cordLead);
+
     archGroup.add(brickWall);
 
-    // Sunroom White-Framed Sliding Glass Walls (South Z=-4.85 & West X=-8.80)
+    // Sunroom White-Framed Sliding Glass Walls (South Z=-4.85 & West X=-8.80, verified vs sun_03, sun_04, sun_06, gar_10_deck_wide!)
     const sunGlass = new THREE.Group();
     sunGlass.name = 'Sunroom_SlidingGlass_Walls';
     const sunW = xSunE - NORTH.xSunW; // 4.89m
     const sunD = NORTH.zSunS - NORTH.zKitN; // 3.15m
+    const glassTopY = 2.18;
+    const southRoofY = 2.38;
+    const blackTrimMat = new THREE.MeshStandardMaterial({ name: 'Sunroom_BlackRoofEdge', color: 0x1c1e22, roughness: 0.42, metalness: 0.35 });
 
-    // South sliding glass wall (5 sliding glass bays along X: -8.80 .. -3.91, matching cal_west_deck!)
-    const sGlassPane = makeMesh(new THREE.PlaneGeometry(sunW, H - 0.14), mats.glassClear, 'Sunroom_SouthGlass');
-    sGlassPane.position.set((NORTH.xSunW + xSunE) / 2, H / 2, NORTH.zSunS);
+    // Chunky SW white corner box post + NW & SE corner posts (gar_10_deck_wide!)
+    const swPost = makeMesh(new THREE.BoxGeometry(0.15, southRoofY, 0.15), mats.trimWhite, 'Sunroom_SWCornerPost');
+    swPost.position.set(NORTH.xSunW, southRoofY / 2, NORTH.zSunS);
+    const sePost = makeMesh(new THREE.BoxGeometry(0.10, southRoofY, 0.10), mats.trimWhite, 'Sunroom_SECornerPost');
+    sePost.position.set(xSunE - 0.03, southRoofY / 2, NORTH.zSunS);
+    const nwPost = makeMesh(new THREE.BoxGeometry(0.12, 2.52, 0.12), mats.trimWhite, 'Sunroom_NWCornerPost');
+    nwPost.position.set(NORTH.xSunW, 1.26, NORTH.zKitN + 0.02);
+    sunGlass.add(swPost, sePost, nwPost);
+
+    // South sliding glass wall: 3 West panels + thick intermediate structural white post (-5.85) + 2 East panels (gar_10_deck_wide & sun_03, sun_06!)
+    const sGlassPane = makeMesh(new THREE.PlaneGeometry(sunW - 0.12, glassTopY - 0.08), mats.glassClear, 'Sunroom_SouthGlass');
+    sGlassPane.position.set((NORTH.xSunW + xSunE) / 2, glassTopY / 2 + 0.02, NORTH.zSunS);
     sGlassPane.castShadow = false;
     sunGlass.add(sGlassPane);
-    for (let k = 0; k <= 5; k++) {
-      const sx = NORTH.xSunW + (k / 5) * sunW;
-      const post = makeMesh(new THREE.BoxGeometry(0.065, H, 0.08), mats.trimWhite, `SunSouth_Post_${k}`);
-      post.position.set(sx, H / 2, NORTH.zSunS);
-      sunGlass.add(post);
-    }
-    const sTrackTop = makeMesh(new THREE.BoxGeometry(sunW, 0.09, 0.09), mats.trimWhite, 'SunSouth_TopBeam');
-    sTrackTop.position.set((NORTH.xSunW + xSunE) / 2, H - 0.045, NORTH.zSunS);
-    sunGlass.add(sTrackTop);
-    const sTrackBot = makeMesh(new THREE.BoxGeometry(sunW, 0.05, 0.09), mats.trimWhite, 'SunSouth_BotTrack');
-    sTrackBot.position.set((NORTH.xSunW + xSunE) / 2, 0.025, NORTH.zSunS);
-    sunGlass.add(sTrackBot);
+    const sMidPost = makeMesh(new THREE.BoxGeometry(0.11, southRoofY, 0.11), mats.trimWhite, 'SunSouth_StructuralMidPost');
+    sMidPost.position.set(-5.85, southRoofY / 2, NORTH.zSunS);
+    sunGlass.add(sMidPost);
+    // Slim white aluminum sliding-door stiles with recessed silver vertical finger-pull slots (sun_06!)
+    [-7.82, -6.84, -4.88].forEach((sx, si) => {
+      const stile = makeMesh(new THREE.BoxGeometry(0.056, glassTopY - 0.04, 0.068), mats.trimWhite, `SunSouth_SlideStile_${si}`);
+      stile.position.set(sx, glassTopY / 2 + 0.02, NORTH.zSunS + (si % 2 === 0 ? -0.012 : 0.012));
+      const pull = makeMesh(new THREE.BoxGeometry(0.014, 0.13, 0.074), mats.stainless, `SunSouth_FingerPull_${si}`);
+      pull.position.set(sx, 1.04, NORTH.zSunS + (si % 2 === 0 ? -0.012 : 0.012));
+      sunGlass.add(stile, pull);
+    });
+    // Brushed silver aluminum multi-track bottom floor sliding rail + white header fascia + black roof-edge trim (sun_03, sun_06, gar_10!)
+    const sTrackBot = makeMesh(new THREE.BoxGeometry(sunW, 0.042, 0.125), mats.stainless, 'SunSouth_AlumFloorTrack');
+    sTrackBot.position.set((NORTH.xSunW + xSunE) / 2, 0.021, NORTH.zSunS);
+    const sTrackTop = makeMesh(new THREE.BoxGeometry(sunW + 0.14, 0.20, 0.12), mats.trimWhite, 'SunSouth_TopHeaderFascia');
+    sTrackTop.position.set((NORTH.xSunW + xSunE) / 2, southRoofY - 0.10, NORTH.zSunS);
+    const sBlackEdge = makeMesh(new THREE.BoxGeometry(sunW + 0.22, 0.045, 0.06), blackTrimMat, 'SunSouth_BlackRoofTrim');
+    sBlackEdge.position.set((NORTH.xSunW + xSunE) / 2, southRoofY + 0.025, NORTH.zSunS + 0.075);
+    sunGlass.add(sTrackBot, sTrackTop, sBlackEdge);
 
-    // West sliding glass wall (3 bays along Z: -8.00 .. -4.85)
-    const wGlassPane = makeMesh(new THREE.PlaneGeometry(sunD, H - 0.14), mats.glassClear, 'Sunroom_WestGlass');
+    // West sliding glass wall: 3 sliding glass bays (Z: -8.00 .. -4.85) + silver aluminum floor track + white horizontal-cladded header band (sun_04!)
+    const wGlassPane = makeMesh(new THREE.PlaneGeometry(sunD - 0.12, glassTopY - 0.08), mats.glassClear, 'Sunroom_WestGlass');
     wGlassPane.rotation.y = Math.PI / 2;
-    wGlassPane.position.set(NORTH.xSunW, H / 2, (NORTH.zKitN + NORTH.zSunS) / 2);
+    wGlassPane.position.set(NORTH.xSunW, glassTopY / 2 + 0.02, (NORTH.zKitN + NORTH.zSunS) / 2);
     wGlassPane.castShadow = false;
     sunGlass.add(wGlassPane);
-    for (let k = 0; k <= 3; k++) {
+    for (let k = 1; k <= 2; k++) {
       const sz = NORTH.zKitN + (k / 3) * sunD;
-      const post = makeMesh(new THREE.BoxGeometry(0.08, H, 0.065), mats.trimWhite, `SunWest_Post_${k}`);
-      post.position.set(NORTH.xSunW, H / 2, sz);
-      sunGlass.add(post);
+      const stile = makeMesh(new THREE.BoxGeometry(0.068, glassTopY - 0.04, 0.056), mats.trimWhite, `SunWest_SlideStile_${k}`);
+      stile.position.set(NORTH.xSunW + (k === 1 ? -0.01 : 0.01), glassTopY / 2 + 0.02, sz);
+      sunGlass.add(stile);
     }
-    const wTrackTop = makeMesh(new THREE.BoxGeometry(0.09, 0.09, sunD), mats.trimWhite, 'SunWest_TopBeam');
-    wTrackTop.position.set(NORTH.xSunW, H - 0.045, (NORTH.zKitN + NORTH.zSunS) / 2);
-    sunGlass.add(wTrackTop);
+    const wTrackBot = makeMesh(new THREE.BoxGeometry(0.125, 0.042, sunD), mats.stainless, 'SunWest_AlumFloorTrack');
+    wTrackBot.position.set(NORTH.xSunW, 0.021, (NORTH.zKitN + NORTH.zSunS) / 2);
+    const wHeader = makeMesh(new THREE.BoxGeometry(0.12, 0.28, sunD), mats.trimWhite, 'SunWest_TopHeaderFascia');
+    wHeader.position.set(NORTH.xSunW, 2.31, (NORTH.zKitN + NORTH.zSunS) / 2);
+    const wBlackEdge = makeMesh(new THREE.BoxGeometry(0.06, 0.045, sunD + 0.18), blackTrimMat, 'SunWest_BlackRoofTrim');
+    wBlackEdge.position.set(NORTH.xSunW - 0.075, 2.475, (NORTH.zKitN + NORTH.zSunS) / 2);
+    wBlackEdge.rotation.x = 0.0508;
+    sunGlass.add(wTrackBot, wHeader, wBlackEdge);
 
     wallsExterior.sunroomGlass = sunGlass;
     archGroup.add(sunGlass);
@@ -1124,11 +1305,11 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       end: HOUSE.xMin - 0.05,
       height: H,
       thickness: 0.01,
-      openings: [{ s0: -4.82, s1: -4.02, y0: 0, y1: 2.04 }],
+      openings: [{ s0: -5.32, s1: -4.52, y0: 0, y1: 2.04 }],
       material: mats.wallYellow,
       namePrefix: 'Utility_YellowLinerS_West',
     }));
-    addDarkCasing(parts, { axis: 'x', fixedPos: NORTH.zKitN - extT, s0: -4.82, s1: -4.02, height: 2.04, depth: 0.04, mat: mats.darkWood, name: 'Utility_SunroomDoorCasing' });
+    addDarkCasing(parts, { axis: 'x', fixedPos: NORTH.zKitN - extT, s0: -5.32, s1: -4.52, height: 2.04, depth: 0.04, mat: mats.darkWood, name: 'Utility_SunroomDoorCasing' });
 
     // Open White Interior Door between Blue Laundry & Yellow Utility Corridor, hinged West jamb & swung North beside tall closet! (util_10 & util_12!)
     const luDoorPivot = new THREE.Group();
@@ -1162,35 +1343,67 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
 
     // Utility corridor ceiling sits cleanly underneath the sloped corrugated Garage/Utility roof!
     const utilCeil = makeMesh(
-      new THREE.BoxGeometry(NORTH.xUtilE - NORTH.xUtilW + extT, 0.08, Math.abs(NORTH.zUtilN - NORTH.zKitN)),
+      new THREE.BoxGeometry(NORTH.xUtilE - NORTH.xUtilW + extT, 0.08, Math.abs(NORTH.zUtilN - NORTH.zKitN) - extT / 2),
       mats.ceilingWhite,
       'Utility_CeilingSlab'
     );
-    utilCeil.position.set((NORTH.xUtilW + NORTH.xUtilE) / 2, HOUSE.ceilH + 0.04, (NORTH.zUtilN + NORTH.zKitN) / 2);
+    utilCeil.position.set((NORTH.xUtilW + NORTH.xUtilE) / 2, HOUSE.ceilH + 0.04, (NORTH.zUtilN + NORTH.zKitN) / 2 - extT / 4);
     utilCeil.castShadow = false;
     ceilingGroup.add(utilCeil);
 
-    // Sunroom Conservatory Translucent White Polycarbonate Roof + Structural White Rafters + Infrared Heater!
+    // Sunroom Conservatory Translucent White Polycarbonate Roof + Coffered White Rafter/Purlin Grid + Double-Tube Infrared Heater (sun_01, sun_03, sun_04, aud_sunroom_2!)
     const sunRoof = new THREE.Group();
     sunRoof.name = 'Sunroom_Polycarbonate_Roof';
     const xSunE = HOUSE.xMin - extT;
-    const sunW = xSunE - NORTH.xSunW;
-    const sunD = NORTH.zSunS - NORTH.zKitN;
-    const polySheet = makeMesh(new THREE.BoxGeometry(sunW + 0.16, 0.025, sunD + 0.16), mats.polyRoof, 'Polycarbonate_Sheet');
-    polySheet.position.set((NORTH.xSunW + xSunE) / 2, H + 0.06, (NORTH.zKitN + NORTH.zSunS) / 2);
-    polySheet.rotation.x = 0.045; // gentle southward rainwater slope
+    const sunW = xSunE - NORTH.xSunW; // 4.89m
+    const sunD = NORTH.zSunS - NORTH.zKitN; // 3.15m
+    const midX = (NORTH.xSunW + xSunE) / 2;
+    const midZ = (NORTH.zKitN + NORTH.zSunS) / 2;
+    const roofSlope = 0.0508; // slopes gently from Y=2.54 at North brick wall down to Y=2.38 at South glass
+    const roofMidY = 2.46;
+
+    const polySheet = makeMesh(new THREE.BoxGeometry(sunW + 0.22, 0.024, sunD + 0.22), mats.polyRoof, 'Polycarbonate_Sheet');
+    polySheet.position.set(midX, roofMidY + 0.04, midZ);
+    polySheet.rotation.x = roofSlope;
     polySheet.castShadow = false;
     sunRoof.add(polySheet);
 
-    for (let r = 0; r <= 6; r++) {
-      const rx = NORTH.xSunW + (r / 6) * sunW;
-      const rafter = makeMesh(new THREE.BoxGeometry(0.06, 0.11, sunD), mats.trimWhite, `SunRoof_Rafter_${r}`);
-      rafter.position.set(rx, H - 0.02, (NORTH.zKitN + NORTH.zSunS) / 2);
+    // 5 main structural North-South white timber rafters sloping cleanly under polycarbonate
+    [-8.72, -7.64, -6.55, -5.45, -4.35].forEach((rx, r) => {
+      const rafter = makeMesh(new THREE.BoxGeometry(0.068, 0.13, sunD + 0.06), mats.trimWhite, `SunRoof_Rafter_${r}`);
+      rafter.position.set(rx, roofMidY - 0.04, midZ);
+      rafter.rotation.x = roofSlope;
       sunRoof.add(rafter);
-    }
-    const heater = makeMesh(new THREE.BoxGeometry(0.78, 0.06, 0.11), mats.stainless, 'Sunroom_InfraredHeater');
-    heater.position.set(-6.05, H - 0.12, -6.45);
-    sunRoof.add(heater);
+    });
+
+    // 2 East-West rows of slimmer white cross-purlin battens forming the coffered ceiling grid (sun_03, sun_04, aud_sunroom_2!)
+    [-6.96, -5.92].forEach((pz, pi) => {
+      const py = roofMidY - (pz - midZ) * roofSlope - 0.015;
+      const purlin = makeMesh(new THREE.BoxGeometry(sunW - 0.24, 0.065, 0.055), mats.trimWhite, `SunRoof_Purlin_${pi}`);
+      purlin.position.set(midX - 0.12, py, pz);
+      sunRoof.add(purlin);
+    });
+
+    // Double-Tube Metallic Silver/Black Ceiling Infrared Patio Heater mounted along underside of center-west N-S rafter (sun_01, aud_sunroom_2!)
+    const heaterGrp = new THREE.Group();
+    heaterGrp.name = 'Sunroom_InfraredHeater';
+    heaterGrp.position.set(-6.55, 2.34, -7.12);
+    heaterGrp.rotation.x = roofSlope;
+    [-0.048, 0.048].forEach((hx, hi) => {
+      const body = makeMesh(new THREE.BoxGeometry(0.072, 0.052, 0.86), mats.stainless, `SunHeater_Tube_${hi}`);
+      body.position.set(hx, 0, 0);
+      body.rotation.z = hi === 0 ? 0.22 : -0.22;
+      const grille = makeMesh(new THREE.BoxGeometry(0.058, 0.012, 0.78), mats.castIron, `SunHeater_Grille_${hi}`);
+      grille.position.set(hx, -0.028, 0);
+      grille.rotation.z = hi === 0 ? 0.22 : -0.22;
+      heaterGrp.add(body, grille);
+    });
+    [-0.36, 0.36].forEach((bz, bi) => {
+      const brk = makeMesh(new THREE.BoxGeometry(0.14, 0.07, 0.03), mats.castIron, `SunHeater_Bracket_${bi}`);
+      brk.position.set(0, 0.045, bz);
+      heaterGrp.add(brk);
+    });
+    sunRoof.add(heaterGrp);
     ceilingGroup.add(sunRoof);
   }
 
@@ -1502,30 +1715,125 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     artC.position.set(2.64, 1.50, NORTH.zBathN - 0.096);
     foyer.add(artC);
 
-    // White Draped Garment Cover Stand in SE corner (soft tapered draped-fabric cover on stand) + Doorbell Chime + Shoe (foyer_6.jpg!)
-    const garment = new THREE.Group();
-    garment.name = 'Foyer_DrapedGarmentStand';
-    garment.position.set(3.80, 0, NORTH.zBathN - 0.30);
-    const gBase = makeMesh(new THREE.CylinderGeometry(0.18, 0.20, 0.03, 14), mats.chrome, 'Garment_Base');
-    gBase.position.y = 0.015;
-    garment.add(gBase);
-    const gDrape = makeMesh(new THREE.CylinderGeometry(0.19, 0.25, 1.50, 14), mats.doorWhite, 'Garment_WhiteDrape');
-    gDrape.scale.set(1.05, 1.0, 0.85);
-    gDrape.position.y = 0.84;
-    garment.add(gDrape);
-    const gTop = makeMesh(new THREE.SphereGeometry(0.19, 12, 8), mats.doorWhite, 'Garment_ShoulderCap');
-    gTop.scale.set(1.05, 0.45, 0.85);
-    gTop.position.y = 1.59;
-    garment.add(gTop);
-    tagClutter(garment);
-    foyer.add(garment);
+    // Classic White Bent-Steel Freestanding Coat Rack / Hat Stand ("klädhängare") in SE corner (replaces sheet-covered stand — matches user photo!)
+    const coatStand = new THREE.Group();
+    coatStand.name = 'Foyer_WhiteBentSteelCoatRack';
+    coatStand.position.set(3.64, 0, NORTH.zBathN - 0.42);
+    const whiteSteelMat = new THREE.MeshStandardMaterial({ name: 'CoatRack_WhiteSteel', color: 0xf7f7f4, roughness: 0.24, metalness: 0.16 });
+
+    // Central slender vertical white steel pole (Y = 0.34 .. 1.66)
+    const pole = makeMesh(new THREE.CylinderGeometry(0.015, 0.016, 1.34, 14), whiteSteelMat, 'CoatRack_Pole');
+    pole.position.y = 1.01;
+    coatStand.add(pole);
+
+    // Circular white umbrella-holder ring at Y = 0.43 + 4 curved inner support arches + 4 sweeping floor legs
+    const umbRing = makeMesh(new THREE.TorusGeometry(0.155, 0.011, 10, 28), whiteSteelMat, 'CoatRack_UmbrellaRing');
+    umbRing.rotation.x = Math.PI / 2;
+    umbRing.position.y = 0.43;
+    coatStand.add(umbRing);
+
+    for (let li = 0; li < 4; li++) {
+      const ang = (li / 4) * Math.PI * 2 + Math.PI / 4;
+      const ca = Math.cos(ang);
+      const sa = Math.sin(ang);
+      // Sweeping S-curved leg descending from central pole -> outward -> floor tip
+      const legCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(ca * 0.014, 0.44, sa * 0.014),
+        new THREE.Vector3(ca * 0.055, 0.35, sa * 0.055),
+        new THREE.Vector3(ca * 0.16, 0.22, sa * 0.16),
+        new THREE.Vector3(ca * 0.245, 0.075, sa * 0.245),
+        new THREE.Vector3(ca * 0.275, 0.012, sa * 0.275),
+      ]);
+      const legMesh = makeMesh(new THREE.TubeGeometry(legCurve, 18, 0.010, 8, false), whiteSteelMat, `CoatRack_Leg_${li}`);
+      coatStand.add(legMesh);
+      const footCap = makeMesh(new THREE.SphereGeometry(0.011, 8, 6), whiteSteelMat, `CoatRack_Foot_${li}`);
+      footCap.position.set(ca * 0.275, 0.011, sa * 0.275);
+      coatStand.add(footCap);
+
+      // Graceful curved inner cloverleaf arch inside umbrella ring connecting pole to ring
+      const aMid = ang + Math.PI / 4;
+      const archCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(ca * 0.015, 0.42, sa * 0.015),
+        new THREE.Vector3(Math.cos(aMid) * 0.095, 0.43, Math.sin(aMid) * 0.095),
+        new THREE.Vector3(ca * 0.152, 0.43, sa * 0.152),
+      ]);
+      coatStand.add(makeMesh(new THREE.TubeGeometry(archCurve, 12, 0.0085, 8, false), whiteSteelMat, `CoatRack_RingArch_${li}`));
+    }
+
+    // 6 graceful sweeping white S-curved tubular coat/hat hook arms arranged radially (60° apart) at top!
+    for (let ai = 0; ai < 6; ai++) {
+      const ang = (ai / 6) * Math.PI * 2 + 0.25;
+      const ca = Math.cos(ang);
+      const sa = Math.sin(ang);
+      // Lower small upturned coat hook curving out from pole at Y=1.34..1.42
+      const lowHookCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(ca * 0.016, 1.44, sa * 0.016),
+        new THREE.Vector3(ca * 0.048, 1.355, sa * 0.048),
+        new THREE.Vector3(ca * 0.095, 1.352, sa * 0.095),
+        new THREE.Vector3(ca * 0.118, 1.395, sa * 0.118),
+      ]);
+      coatStand.add(makeMesh(new THREE.TubeGeometry(lowHookCurve, 14, 0.0095, 8, false), whiteSteelMat, `CoatRack_LowHook_${ai}`));
+      const lowTip = makeMesh(new THREE.SphereGeometry(0.011, 8, 6), whiteSteelMat, `CoatRack_LowTip_${ai}`);
+      lowTip.position.set(ca * 0.118, 1.395, sa * 0.118);
+      coatStand.add(lowTip);
+
+      // Tall sweeping upper arm flaring outward and curling over into a classic rounded shepherd's-crook hat hook!
+      const upArmCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(ca * 0.016, 1.42, sa * 0.016),
+        new THREE.Vector3(ca * 0.095, 1.54, sa * 0.095),
+        new THREE.Vector3(ca * 0.215, 1.69, sa * 0.215),
+        new THREE.Vector3(ca * 0.260, 1.78, sa * 0.260),
+        new THREE.Vector3(ca * 0.215, 1.825, sa * 0.215),
+        new THREE.Vector3(ca * 0.165, 1.785, sa * 0.165),
+      ]);
+      coatStand.add(makeMesh(new THREE.TubeGeometry(upArmCurve, 22, 0.010, 8, false), whiteSteelMat, `CoatRack_UpArm_${ai}`));
+      const upTip = makeMesh(new THREE.SphereGeometry(0.0115, 8, 6), whiteSteelMat, `CoatRack_UpTip_${ai}`);
+      upTip.position.set(ca * 0.165, 1.785, sa * 0.165);
+      coatStand.add(upTip);
+    }
+    const topCap = makeMesh(new THREE.SphereGeometry(0.017, 10, 8), whiteSteelMat, 'CoatRack_TopFinial');
+    topCap.position.y = 1.68;
+    coatStand.add(topCap);
+    foyer.add(coatStand);
+
+    // Swedish Folk-Art Green Wall Peg Rack with Red Cottage ("stuga") & Tree + Hanging Checkered Bag + Black Cylindrical Door Stop on SE wall (user photo!)
+    const cottageRack = new THREE.Group();
+    cottageRack.name = 'Foyer_SwedishCottagePegRack';
+    cottageRack.position.set(4.06, 0.78, NORTH.zBathN - 0.08);
+    const pegBar = makeMesh(new THREE.BoxGeometry(0.38, 0.055, 0.024), mats.greenBench, 'CottageRack_Bar');
+    const stuga = makeMesh(new THREE.BoxGeometry(0.14, 0.09, 0.020), mats.redCloth, 'CottageRack_RedHouse');
+    stuga.position.set(-0.02, 0.072, 0);
+    const stugaRoof = makeMesh(new THREE.BoxGeometry(0.16, 0.026, 0.024), mats.castIron, 'CottageRack_Roof');
+    stugaRoof.position.set(-0.02, 0.125, 0);
+    const stugaTree = makeMesh(new THREE.SphereGeometry(0.042, 10, 8), mats.greenBench, 'CottageRack_Tree');
+    stugaTree.scale.set(1.0, 1.15, 0.35);
+    stugaTree.position.set(0.095, 0.10, 0);
+    cottageRack.add(pegBar, stuga, stugaRoof, stugaTree);
+    [-0.13, -0.04, 0.05, 0.14].forEach((px, pi) => {
+      const peg = makeMesh(new THREE.CylinderGeometry(0.008, 0.008, 0.036, 8), mats.greenBench, `CottageRack_Peg_${pi}`);
+      peg.rotation.x = Math.PI / 2;
+      peg.position.set(px, 0, -0.024);
+      cottageRack.add(peg);
+    });
+    // Hanging small checkered cloth pouch dangling from right peg
+    const bagStrap = makeMesh(new THREE.CylinderGeometry(0.004, 0.004, 0.24, 6), mats.hallRug, 'CottageRack_BagStrap');
+    bagStrap.position.set(0.05, -0.14, -0.03);
+    const bagPouch = makeMesh(new THREE.BoxGeometry(0.11, 0.15, 0.045), mats.greyRug, 'CottageRack_BagPouch');
+    bagPouch.position.set(0.05, -0.32, -0.03);
+    bagPouch.rotation.z = -0.10;
+    tagClutter(bagStrap);
+    tagClutter(bagPouch);
+    cottageRack.add(bagStrap, bagPouch);
+    foyer.add(cottageRack);
+
     const chime = makeMesh(new THREE.BoxGeometry(0.18, 0.22, 0.055), mats.floorLaundryLight, 'Foyer_DoorbellChime');
     chime.position.set(3.84, 2.08, NORTH.zBathN - 0.09);
     foyer.add(chime);
-    const cornerShoe = makeMesh(new THREE.BoxGeometry(0.14, 0.14, 0.24), mats.castIron, 'Foyer_CornerShoe');
-    cornerShoe.position.set(4.12, 0.07, NORTH.zBathN - 0.22);
-    tagClutter(cornerShoe);
-    foyer.add(cornerShoe);
+    // Cylindrical black fabric "DOOR STOP" weight resting in SE corner on diagonal beige tiles
+    const doorStop = makeMesh(new THREE.CylinderGeometry(0.072, 0.078, 0.18, 14), mats.castIron, 'Foyer_BlackDoorStop');
+    doorStop.position.set(4.14, 0.09, NORTH.zBathN - 0.20);
+    tagClutter(doorStop);
+    foyer.add(doorStop);
 
     // --- 5b. NORTH WALL: Built-In Hallway Wardrobe, Arched Walnut Mirror & Swedish Hatthylla Coat Rack (aud_foyer & foyer_7!) ---
     // Built-In Hallway Wardrobe at the North end of the Hallway next to the Kitchen Entrance (X: +0.51..+1.11, Z: -4.45..-3.95)
@@ -3309,12 +3617,12 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
 
     // 6. SW Corner West of Sunroom Door: Rolled Dark-Green Garden Parasol & Tall White Folded Awning Pole (util_6, util_7, util_13!)
     const parasol = makeMesh(new THREE.CylinderGeometry(0.085, 0.135, 1.94, 12), parasolGreen, 'Utility_RolledGreenParasol');
-    parasol.position.set(-5.04, 0.97, zSW - 0.14);
+    parasol.position.set(-5.48, 0.97, zSW - 0.14);
     parasol.rotation.z = 0.05;
     tagClutter(parasol);
     util.add(parasol);
     const whitePole = makeMesh(new THREE.BoxGeometry(0.08, 1.88, 0.07), mats.trimWhite, 'Utility_FoldedAwningPole');
-    whitePole.position.set(-5.24, 0.94, zSW - 0.10);
+    whitePole.position.set(-5.64, 0.94, zSW - 0.10);
     whitePole.rotation.z = 0.04;
     tagClutter(whitePole);
     util.add(whitePole);
@@ -3441,80 +3749,551 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     furnGroup.add(util);
   }
 
-  // ==================== 10. BRICK & GLASS SUNROOM CONSERVATORY (4.89 × 3.15 m! Verified vs aud_sunroom_*.jpg) ====================
+  // ==================== 10. BRICK & GLASS SUNROOM CONSERVATORY (4.89 × 3.15 m! Verified vs sun_01..07, aud_sunroom_2, gar_10!) ====================
   {
     const sun = new THREE.Group();
     sun.name = 'Room_Brick_SunroomConservatory';
-    const xSunE = HOUSE.xMin - extT; // -3.91
+    const xSunE = HOUSE.xMin - extT - 0.028; // -3.938 (flush inside yellow vertical siding!)
 
-    // Dark-brown Outdoor Kitchen Counter with Stainless Steel Top & Sink against Yellow Laundry Wall! (under Laundry Window!)
-    const outCab = makeMesh(new THREE.BoxGeometry(0.58, 0.86, 1.32), mats.darkWood, 'Sunroom_OutdoorKitchenCab');
-    outCab.position.set(xSunE - 0.31, 0.43, -6.88);
+    // Dedicated Sunroom materials
+    const sunCabBrown = new THREE.MeshStandardMaterial({ name: 'Sunroom_OutdoorCabBrown', color: 0x261d17, roughness: 0.56 });
+    const sinkDark = new THREE.MeshStandardMaterial({ name: 'Sunroom_SinkRecess', color: 0x6f767e, roughness: 0.34, metalness: 0.72 });
+    const spongeYel = new THREE.MeshStandardMaterial({ name: 'Sunroom_YellowSponge', color: 0xebd14a, roughness: 0.88 });
+    const speakerBirch = new THREE.MeshStandardMaterial({ name: 'Sunroom_SpeakerBirch', color: 0xd9be9a, roughness: 0.58 });
+    const speakerMesh = new THREE.MeshStandardMaterial({ name: 'Sunroom_SpeakerGrille', color: 0x9aa0a6, roughness: 0.76 });
+    const grillGloss = new THREE.MeshStandardMaterial({ name: 'Sunroom_WeberGlossBlack', color: 0x16181c, roughness: 0.20, metalness: 0.42 });
+    const bagBlueGrey = new THREE.MeshStandardMaterial({ name: 'Sunroom_PaleBlueBag', color: 0xaabcc2, roughness: 0.62 });
+    const logSplitLight = new THREE.MeshStandardMaterial({ name: 'Sunroom_BirchSplitLight', color: 0xd9bb8e, roughness: 0.86 });
+    const logHeart = new THREE.MeshStandardMaterial({ name: 'Sunroom_BirchHeartwood', color: 0xb98a56, roughness: 0.88 });
+    const logBark = new THREE.MeshStandardMaterial({ name: 'Sunroom_BirchBarkDark', color: 0x523f32, roughness: 0.94 });
+    const tubGrey = new THREE.MeshStandardMaterial({ name: 'Sunroom_GreyFirewoodTub', color: 0x868b90, roughness: 0.46 });
+    const teakChairMat = new THREE.MeshStandardMaterial({ name: 'Sunroom_TeakChairWood', color: 0x5b2e1e, roughness: 0.54 });
+    const blackPatioMat = new THREE.MeshStandardMaterial({ name: 'Sunroom_BlackPatioFrame', color: 0x222428, roughness: 0.52, metalness: 0.24 });
+    const sheetGrey = new THREE.MeshStandardMaterial({ name: 'Sunroom_DrapedSheet', color: 0xd8dad6, roughness: 0.90 });
+    const rustJointMat = new THREE.MeshStandardMaterial({ name: 'Sunroom_RustJoint', color: 0x7c4529, roughness: 0.82 });
+    const leatherStrapMat = new THREE.MeshStandardMaterial({ name: 'Sunroom_LeatherStrap', color: 0x4f2319, roughness: 0.48 });
+    const navyPramMat = new THREE.MeshStandardMaterial({ name: 'Sunroom_NavyStroller', color: 0x1a2844, roughness: 0.72 });
+    const trikeMintMat = new THREE.MeshStandardMaterial({ name: 'Sunroom_TrikeMint', color: 0x47b59a, roughness: 0.42 });
+    const benchWoodMat = new THREE.MeshStandardMaterial({ name: 'Sunroom_ParkBenchWood', color: 0x3b2c24, roughness: 0.64 });
+
+    // --- 10a. EAST ZONE: Dark-Brown 3-Door Outdoor Kitchen Counter + Stainless Sink + Hi-Fi Stereo + Lantern + Bag + Weber Grill (sun_02, sun_06, sun_07!) ---
+    const cabZ = -7.25; // runs Z = -7.98 .. -6.52, flush in NE brick/yellow corner right under Laundry window!
+    const cabLen = 1.46;
+    const cabD = 0.58;
+    const outCab = makeMesh(new THREE.BoxGeometry(cabD, 0.80, cabLen), sunCabBrown, 'Sunroom_OutdoorKitchenCab');
+    outCab.position.set(xSunE - cabD / 2, 0.46, cabZ);
     sun.add(outCab);
-    const outTop = makeMesh(new THREE.BoxGeometry(0.62, 0.04, 1.36), mats.stainless, 'Sunroom_SteelCounter');
-    outTop.position.set(xSunE - 0.31, 0.88, -6.88);
-    sun.add(outTop);
+    // 4 short black cabinet feet + 3 front door seam lines + 3 small dark knobs (sun_07!)
+    [[-0.24, -0.68], [0.24, -0.68], [-0.24, 0.68], [0.24, 0.68]].forEach(([fx, fz], fi) => {
+      const foot = makeMesh(new THREE.CylinderGeometry(0.02, 0.02, 0.06, 8), mats.castIron, `SunCab_Foot_${fi}`);
+      foot.position.set(xSunE - cabD / 2 + fx, 0.03, cabZ + fz);
+      sun.add(foot);
+    });
+    [-0.24, 0.24].forEach((sz, si) => {
+      const seam = makeMesh(new THREE.BoxGeometry(0.008, 0.76, 0.008), mats.castIron, `SunCab_DoorSeam_${si}`);
+      seam.position.set(xSunE - cabD - 0.002, 0.46, cabZ + sz);
+      sun.add(seam);
+    });
+    [-0.50, -0.02, 0.46].forEach((kz, ki) => {
+      const knob = makeMesh(new THREE.SphereGeometry(0.016, 10, 8), mats.castIron, `SunCab_Knob_${ki}`);
+      knob.position.set(xSunE - cabD - 0.012, 0.52, cabZ + kz);
+      sun.add(knob);
+    });
+    // Brushed stainless-steel countertop & raised East backsplash lip
+    const outTop = makeMesh(new THREE.BoxGeometry(cabD + 0.03, 0.032, cabLen + 0.02), mats.stainless, 'Sunroom_SteelCounter');
+    outTop.position.set(xSunE - cabD / 2 - 0.01, 0.876, cabZ);
+    const outSplash = makeMesh(new THREE.BoxGeometry(0.018, 0.045, cabLen + 0.02), mats.stainless, 'Sunroom_SteelBacksplash');
+    outSplash.position.set(xSunE - 0.009, 0.912, cabZ);
+    sun.add(outTop, outSplash);
 
-    // Classic Black Weber Kettle Charcoal BBQ Grill next to outdoor counter!
+    // Inset stainless wash sink + chrome curved faucet + bright yellow sponge at North end (sun_02, sun_07!)
+    const sinkRim = makeMesh(new THREE.BoxGeometry(0.40, 0.008, 0.44), mats.stainless, 'Sunroom_SinkRim');
+    sinkRim.position.set(xSunE - 0.30, 0.894, -7.68);
+    const sinkBasin = makeMesh(new THREE.BoxGeometry(0.34, 0.012, 0.38), sinkDark, 'Sunroom_SinkBasin');
+    sinkBasin.position.set(xSunE - 0.30, 0.897, -7.68);
+    const faucetBase = makeMesh(new THREE.CylinderGeometry(0.016, 0.022, 0.16, 10), mats.chrome, 'Sunroom_SinkFaucetBase');
+    faucetBase.position.set(xSunE - 0.09, 0.97, -7.68);
+    const faucetArc = makeMesh(new THREE.TorusGeometry(0.075, 0.010, 8, 14, Math.PI), mats.chrome, 'Sunroom_SinkFaucetArc');
+    faucetArc.position.set(xSunE - 0.165, 1.05, -7.68);
+    const sponge = makeMesh(new THREE.BoxGeometry(0.07, 0.032, 0.10), spongeYel, 'Sunroom_YellowSponge');
+    sponge.position.set(xSunE - 0.52, 0.908, -7.88);
+    sponge.rotation.y = 0.25;
+    tagClutter(sponge);
+    sun.add(sinkRim, sinkBasin, faucetBase, faucetArc, sponge);
+
+    // Silver Compact Mini-Stereo Hi-Fi flanked by Twin Birch-Wood Bookshelf Speakers + Coiled Black Power Cable (sun_06, sun_07!)
+    const hiFiGrp = new THREE.Group();
+    hiFiGrp.name = 'Sunroom_MiniStereoHiFi';
+    hiFiGrp.position.set(xSunE - 0.22, 0.892, -6.96);
+    const amp = makeMesh(new THREE.BoxGeometry(0.22, 0.22, 0.18), mats.stainless, 'SunHiFi_AmpUnit');
+    amp.position.set(0, 0.11, 0);
+    const ampFace = makeMesh(new THREE.BoxGeometry(0.01, 0.07, 0.14), mats.castIron, 'SunHiFi_Display');
+    ampFace.position.set(-0.112, 0.15, 0);
+    hiFiGrp.add(amp, ampFace);
+    [-0.175, 0.175].forEach((sz, si) => {
+      const spk = makeMesh(new THREE.BoxGeometry(0.18, 0.24, 0.145), speakerBirch, `SunHiFi_Speaker_${si}`);
+      spk.position.set(-0.02, 0.12, sz);
+      spk.rotation.y = si === 0 ? -0.06 : 0.08;
+      const gr = makeMesh(new THREE.BoxGeometry(0.008, 0.20, 0.12), speakerMesh, `SunHiFi_SpkGrille_${si}`);
+      gr.position.set(-0.112, 0.12, sz);
+      gr.rotation.y = si === 0 ? -0.06 : 0.08;
+      hiFiGrp.add(spk, gr);
+    });
+    // Coiled black power cord lying on stainless counter between sink & stereo
+    const hifiCord = makeMesh(new THREE.TorusGeometry(0.085, 0.008, 6, 16), mats.castIron, 'SunHiFi_CoiledCord');
+    hifiCord.rotation.x = Math.PI / 2;
+    hifiCord.scale.set(1.0, 1.4, 1.0);
+    hifiCord.position.set(-0.12, 0.012, -0.34);
+    hiFiGrp.add(hifiCord);
+    tagClutter(hiFiGrp);
+    sun.add(hiFiGrp);
+
+    // Standing White Paper-Towel Roll & Draped White Cloth at South end of counter (sun_06!)
+    const sunPaper = makeMesh(new THREE.CylinderGeometry(0.058, 0.058, 0.23, 14), mats.porcelain, 'Sunroom_PaperTowelRoll');
+    sunPaper.position.set(xSunE - 0.34, 1.007, -6.58);
+    tagClutter(sunPaper);
+    const sunCloth = makeMesh(new THREE.BoxGeometry(0.32, 0.34, 0.04), mats.doorWhite, 'Sunroom_DrapedCounterCloth');
+    sunCloth.position.set(xSunE - 0.24, 0.72, -6.50);
+    sunCloth.rotation.x = 0.08;
+    tagClutter(sunCloth);
+    sun.add(sunPaper, sunCloth);
+
+    // Black Wire Teardrop/Onion Hanging Candle Lantern suspended beside South side of Laundry window (sun_06!)
+    const lanternGrp = new THREE.Group();
+    lanternGrp.name = 'Sunroom_HangingWireLantern';
+    lanternGrp.position.set(xSunE - 0.22, 1.64, -6.06);
+    const lChain = makeMesh(new THREE.CylinderGeometry(0.005, 0.005, 0.42, 6), mats.castIron, 'SunLantern_Chain');
+    lChain.position.y = 0.42;
+    lanternGrp.add(lChain);
+    for (let wi = 0; wi < 8; wi++) {
+      const ang = (wi / 8) * Math.PI * 2;
+      const rib = makeMesh(new THREE.TorusGeometry(0.145, 0.005, 6, 16, Math.PI), mats.castIron, `SunLantern_Rib_${wi}`);
+      rib.rotation.y = ang;
+      rib.rotation.z = -Math.PI / 2;
+      rib.scale.set(1.22, 0.85, 1.0);
+      rib.position.y = 0.02;
+      lanternGrp.add(rib);
+    }
+    const lTopRing = makeMesh(new THREE.TorusGeometry(0.035, 0.006, 6, 12), mats.castIron, 'SunLantern_TopRing');
+    lTopRing.rotation.x = Math.PI / 2;
+    lTopRing.position.y = 0.20;
+    const lDish = makeMesh(new THREE.CylinderGeometry(0.075, 0.068, 0.022, 12), mats.castIron, 'SunLantern_BaseDish');
+    lDish.position.y = -0.145;
+    const lCandle = makeMesh(new THREE.CylinderGeometry(0.03, 0.03, 0.08, 10), mats.porcelain, 'SunLantern_Candle');
+    lCandle.position.y = -0.095;
+    lanternGrp.add(lTopRing, lDish, lCandle);
+    sun.add(lanternGrp);
+
+    // Pale Blue-Grey Tied Plastic Bag on terracotta floor between counter and grill (sun_06, sun_07!)
+    const floorBagGrp = new THREE.Group();
+    floorBagGrp.name = 'Sunroom_FloorBlueGreyBag';
+    floorBagGrp.position.set(xSunE - 0.42, 0, -6.12);
+    const floorBag = makeMesh(new THREE.SphereGeometry(0.155, 12, 10), bagBlueGrey, 'Sunroom_FloorBagBody');
+    floorBag.scale.set(1.06, 0.72, 1.14);
+    floorBag.position.set(0, 0.105, 0);
+    const floorBagKnot = makeMesh(new THREE.ConeGeometry(0.055, 0.095, 8), bagBlueGrey, 'Sunroom_FloorBagTie');
+    floorBagKnot.position.set(0.01, 0.24, -0.01);
+    floorBagKnot.rotation.z = 0.14;
+    floorBagGrp.add(floorBag, floorBagKnot);
+    tagClutter(floorBagGrp);
+    sun.add(floorBagGrp);
+
+    // Classic Glossy Black Weber Kettle Charcoal BBQ Grill in SE Corner (sun_06!)
     const grill = new THREE.Group();
     grill.name = 'Sunroom_WeberKettleGrill';
-    grill.position.set(xSunE - 0.44, 0, -5.55);
-    const kettle = makeMesh(new THREE.SphereGeometry(0.28, 18, 14), mats.castIron, 'Grill_Kettle');
-    kettle.position.y = 0.72;
-    grill.add(kettle);
-    for (let i = 0; i < 3; i++) {
-      const a = (i / 3) * Math.PI * 2;
-      const gLeg = makeMesh(new THREE.CylinderGeometry(0.012, 0.012, 0.68, 8), mats.chrome, `Grill_Leg_${i}`);
-      gLeg.position.set(Math.cos(a) * 0.16, 0.34, Math.sin(a) * 0.16);
-      grill.add(gLeg);
-    }
+    grill.position.set(xSunE - 0.42, 0, -5.42);
+    const bowl = makeMesh(new THREE.SphereGeometry(0.275, 20, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), grillGloss, 'Weber_LowerBowl');
+    bowl.position.y = 0.68;
+    const lid = makeMesh(new THREE.SphereGeometry(0.278, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), grillGloss, 'Weber_DomedLid');
+    lid.scale.set(1.0, 0.72, 1.0);
+    lid.position.y = 0.685;
+    const seamRim = makeMesh(new THREE.TorusGeometry(0.278, 0.008, 8, 24), mats.chrome, 'Weber_RimSeam');
+    seamRim.rotation.x = Math.PI / 2;
+    seamRim.position.y = 0.682;
+    const lidHdl = makeMesh(new THREE.TorusGeometry(0.068, 0.011, 8, 14, Math.PI), mats.castIron, 'Weber_LidHandle');
+    lidHdl.position.y = 0.88;
+    const lidVent = makeMesh(new THREE.CylinderGeometry(0.036, 0.036, 0.008, 12), mats.stainless, 'Weber_LidVent');
+    lidVent.position.set(-0.11, 0.86, 0.06);
+    lidVent.rotation.z = 0.42;
+    const ashCatcher = makeMesh(new THREE.CylinderGeometry(0.18, 0.14, 0.025, 16), mats.stainless, 'Weber_AshSaucer');
+    ashCatcher.position.y = 0.24;
+    const wireShelf = makeMesh(new THREE.CylinderGeometry(0.20, 0.20, 0.008, 3), mats.chrome, 'Weber_TriangleRack');
+    wireShelf.position.y = 0.17;
+    grill.add(bowl, lid, seamRim, lidHdl, lidVent, ashCatcher, wireShelf);
+    // 3 splayed chrome legs + 2 rear black wheels with white hubcaps
+    [
+      [0.0, 0.17, true],
+      [-0.15, -0.11, false],
+      [0.15, -0.11, true],
+    ].forEach(([lx, lz, hasWheel], li) => {
+      const leg = makeMesh(new THREE.CylinderGeometry(0.011, 0.011, 0.62, 8), mats.chrome, `Weber_Leg_${li}`);
+      leg.position.set(lx * 1.15, 0.31, lz * 1.15);
+      leg.rotation.z = -lx * 0.65;
+      leg.rotation.x = lz * 0.65;
+      grill.add(leg);
+      if (hasWheel) {
+        const wh = makeMesh(new THREE.CylinderGeometry(0.072, 0.072, 0.026, 14), mats.castIron, `Weber_Wheel_${li}`);
+        wh.rotation.z = Math.PI / 2;
+        wh.position.set(lx * 1.38 + (lx >= 0 ? 0.02 : -0.02), 0.072, lz * 1.38);
+        const hub = makeMesh(new THREE.CylinderGeometry(0.036, 0.036, 0.030, 12), mats.porcelain, `Weber_Hub_${li}`);
+        hub.rotation.z = Math.PI / 2;
+        hub.position.copy(wh.position);
+        grill.add(wh, hub);
+      }
+    });
     sun.add(grill);
 
-    // MASSIVE STACK OF SPLIT FIREWOOD LOGS along the Red Brick North wall!
+    // --- 10b. NORTH-CENTER ZONE: Massive Split Birch Firewood Pile + Open Grey Tub against Red Brick Wall (sun_01, sun_03, aud_sunroom_2!) ---
     const woodPile = new THREE.Group();
     woodPile.name = 'Sunroom_StackedFirewood';
-    for (let row = 0; row < 5; row++) {
-      const cols = 8 - row;
-      for (let col = 0; col < cols; col++) {
+    const logMats = [logSplitLight, logHeart, logBark];
+    const hash = (n) => {
+      const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+      return s - Math.floor(s);
+    };
+    let logIdx = 0;
+    // Back tall tight birch stack along North brick wall (X = -6.70 .. -5.42, Z = -7.94 .. -7.36, taller West 0.90m tapering East 0.62m)
+    for (let row = 0; row < 7; row++) {
+      const y = 0.068 + row * 0.125;
+      const xStart = -6.70 + (row > 5 ? 0.04 : 0);
+      const xEnd = -5.44 - Math.max(0, row - 3) * 0.22;
+      for (let x = xStart; x <= xEnd; x += 0.142) {
+        const h1 = hash(logIdx * 3 + 1);
+        const h2 = hash(logIdx * 3 + 2);
+        const r = 0.056 + h1 * 0.020;
+        const len = 0.48 + h2 * 0.10;
         const log = makeMesh(
-          new THREE.CylinderGeometry(0.068, 0.072, 0.56, 7),
-          mats.firewood,
-          `Firewood_Log_${row}_${col}`
+          new THREE.CylinderGeometry(r * 0.92, r, len, 5),
+          logMats[logIdx % 3],
+          `Firewood_BackLog_${logIdx}`
         );
-        log.rotation.x = Math.PI / 2;
-        log.position.set(-5.15 - (row * 0.08 + col * 0.165), 0.08 + row * 0.135, NORTH.zKitN + 0.34);
+        log.rotation.x = Math.PI / 2 + (h1 - 0.5) * 0.07;
+        log.rotation.z = (h2 - 0.5) * 0.12;
+        log.position.set(x + (h1 - 0.5) * 0.025, y, NORTH.zKitN + 0.30 + (h2 - 0.5) * 0.04);
         woodPile.add(log);
+        logIdx++;
       }
     }
+    // Lower sprawling foreground stack (Z = -7.36 .. -6.86, rising to ~0.46m with loose oblique kindling slats & bark pieces! sun_01, sun_03!)
+    for (let row = 0; row < 4; row++) {
+      const y = 0.065 + row * 0.120;
+      const xStart = -6.44 + row * 0.08;
+      const xEnd = -5.42 - row * 0.05;
+      for (let x = xStart; x <= xEnd; x += 0.15) {
+        const h1 = hash(logIdx * 5 + 3);
+        const h2 = hash(logIdx * 5 + 7);
+        const r = 0.054 + h1 * 0.020;
+        const log = makeMesh(
+          new THREE.CylinderGeometry(r * 0.9, r, 0.46 + h2 * 0.08, 5),
+          logMats[(logIdx + 1) % 3],
+          `Firewood_FrontLog_${logIdx}`
+        );
+        log.rotation.x = Math.PI / 2 + (h2 - 0.5) * 0.08;
+        log.rotation.z = (h1 - 0.5) * 0.14;
+        log.position.set(x + (h2 - 0.5) * 0.025, y, NORTH.zKitN + 0.78 + (h1 - 0.5) * 0.05);
+        woodPile.add(log);
+        logIdx++;
+      }
+    }
+    // Oblique loose long kindling slats & dark bark chunks across the firewood slope (sun_01!)
+    [
+      [-5.92, 0.55, -7.24, 0.05, 0.52, -0.34],
+      [-5.82, 0.51, -7.12, 0.04, 0.42, -0.28],
+      [-6.16, 0.61, -7.32, 0.10, -0.38, 0.24],
+    ].forEach(([kx, ky, kz, rx, ry, rz], ki) => {
+      const slat = makeMesh(new THREE.BoxGeometry(0.68, 0.032, 0.065), ki === 2 ? logBark : logSplitLight, `Firewood_LooseSlat_${ki}`);
+      slat.position.set(kx, ky, kz);
+      slat.rotation.set(rx, ry, rz);
+      woodPile.add(slat);
+    });
+    // Open hollow grey rectangular plastic storage tub seated firmly on the West firewood crest (sun_01, aud_sunroom_2!)
+    const greyTub = new THREE.Group();
+    greyTub.name = 'Sunroom_FirewoodGreyTub';
+    greyTub.position.set(-6.34, 0.86, -7.68);
+    greyTub.rotation.set(0.03, 0.16, -0.04);
+    const tBot = makeMesh(new THREE.BoxGeometry(0.40, 0.02, 0.28), tubGrey, 'GreyTub_Bot');
+    const tW1 = makeMesh(new THREE.BoxGeometry(0.42, 0.24, 0.018), tubGrey, 'GreyTub_N');
+    tW1.position.set(0, 0.12, -0.14);
+    const tW2 = makeMesh(new THREE.BoxGeometry(0.42, 0.24, 0.018), tubGrey, 'GreyTub_S');
+    tW2.position.set(0, 0.12, 0.14);
+    const tW3 = makeMesh(new THREE.BoxGeometry(0.018, 0.24, 0.28), tubGrey, 'GreyTub_W');
+    tW3.position.set(-0.20, 0.12, 0);
+    const tW4 = makeMesh(new THREE.BoxGeometry(0.018, 0.24, 0.28), tubGrey, 'GreyTub_E');
+    tW4.position.set(0.20, 0.12, 0);
+    greyTub.add(tBot, tW1, tW2, tW3, tW4);
+    woodPile.add(greyTub);
     sun.add(woodPile);
 
-    // Stacked Patio Chairs + Upside-Down Black Garden Table + Wooden Garden Bench (West half)
-    const stackChairs = makeMesh(new THREE.BoxGeometry(0.98, 0.94, 0.66), mats.darkWood, 'Sunroom_StackedPatioChairs');
-    stackChairs.position.set(-7.10, 0.47, NORTH.zKitN + 0.48);
-    tagClutter(stackChairs);
-    sun.add(stackChairs);
+    // --- 10c. NORTH-WEST ZONE: Row of 8 Nested Teak/Black Folding Patio Chairs + NW Draped Table & Upside-Down Black Tables (sun_01, sun_04, sun_05, aud_sunroom_2!) ---
+    const chairRow = new THREE.Group();
+    chairRow.name = 'Sunroom_NestedPatioChairs';
+    for (let ci = 0; ci < 8; ci++) {
+      const isBlack = ci < 4; // 4 charcoal-black chairs behind, 4 warm mahogany-teak slatted chairs in front (aud_sunroom_2!)
+      const cMat = isBlack ? blackPatioMat : teakChairMat;
+      const cg = new THREE.Group();
+      cg.position.set(-7.14 - (ci < 4 ? 0.03 : 0.0), 0, -7.78 + ci * 0.105);
+      cg.rotation.y = 0.20;
+      // Backrest frame + vertical slats (or dark fabric back for black chairs)
+      const backFrameL = makeMesh(new THREE.BoxGeometry(0.032, 1.04, 0.032), cMat, `PatioChair_BL_${ci}`);
+      backFrameL.position.set(-0.24, 0.54, -0.04);
+      backFrameL.rotation.x = -0.18;
+      const backFrameR = makeMesh(new THREE.BoxGeometry(0.032, 1.04, 0.032), cMat, `PatioChair_BR_${ci}`);
+      backFrameR.position.set(0.24, 0.54, -0.04);
+      backFrameR.rotation.x = -0.18;
+      const topRail = makeMesh(new THREE.BoxGeometry(0.52, 0.065, 0.03), cMat, `PatioChair_Top_${ci}`);
+      topRail.position.set(0, 1.02, -0.13);
+      topRail.rotation.x = -0.18;
+      cg.add(backFrameL, backFrameR, topRail);
+      if (isBlack) {
+        const panel = makeMesh(new THREE.BoxGeometry(0.45, 0.54, 0.022), cMat, `PatioChair_BlkBack_${ci}`);
+        panel.position.set(0, 0.72, -0.08);
+        panel.rotation.x = -0.18;
+        cg.add(panel);
+      } else {
+        for (let sl = -2; sl <= 2; sl++) {
+          const slat = makeMesh(new THREE.BoxGeometry(0.046, 0.54, 0.016), cMat, `PatioChair_Slat_${ci}_${sl}`);
+          slat.position.set(sl * 0.084, 0.72, -0.08);
+          slat.rotation.x = -0.18;
+          cg.add(slat);
+        }
+        // Subtle pale oval maker badge on top teak rail (aud_sunroom_2!)
+        const badge = makeMesh(new THREE.BoxGeometry(0.06, 0.022, 0.034), speakerBirch, `PatioChair_Badge_${ci}`);
+        badge.position.set(0, 1.02, -0.13);
+        cg.add(badge);
+      }
+      // Curved side armrests + front folded legs
+      [-0.25, 0.25].forEach((ax, ai) => {
+        const arm = makeMesh(new THREE.BoxGeometry(0.034, 0.028, 0.44), cMat, `PatioChair_Arm_${ci}_${ai}`);
+        arm.position.set(ax, 0.64, 0.14);
+        const fLeg = makeMesh(new THREE.BoxGeometry(0.03, 0.62, 0.03), cMat, `PatioChair_FLeg_${ci}_${ai}`);
+        fLeg.position.set(ax, 0.31, 0.26);
+        cg.add(arm, fLeg);
+      });
+      chairRow.add(cg);
+    }
+    tagClutter(chairRow);
+    sun.add(chairRow);
 
+    // NW Corner: White-Tablecloth-Draped Dining Table + TWO Stacked Upside-Down Black Slatted Outdoor Tables (legs straight up! sun_01, sun_04, sun_05!)
     const upTable = new THREE.Group();
     upTable.name = 'Sunroom_StoredGardenTable';
-    upTable.position.set(-8.10, 0, NORTH.zKitN + 0.64);
-    const whiteCover = makeMesh(new THREE.BoxGeometry(1.16, 0.72, 0.90), mats.doorWhite, 'Table_WhiteSheetCover');
-    whiteCover.position.y = 0.36;
-    upTable.add(whiteCover);
-    const blackTop = makeMesh(new THREE.BoxGeometry(1.10, 0.06, 0.78), mats.castIron, 'UpsideDown_TableTop');
-    blackTop.position.y = 0.76;
-    upTable.add(blackTop);
-    [[-0.48, -0.33], [0.48, -0.33], [-0.48, 0.33], [0.48, 0.33]].forEach(([lx, lz], i) => {
-      const l = makeMesh(new THREE.BoxGeometry(0.05, 0.66, 0.05), mats.castIron, `UD_Leg_${i}`);
-      l.position.set(lx, 1.12, lz);
-      upTable.add(l);
+    upTable.position.set(-8.18, 0, -7.30);
+    // Lower table draped in crisp white tablecloth with gently sculpted side skirts
+    const clothCore = makeMesh(new THREE.BoxGeometry(0.96, 0.64, 1.16), mats.doorWhite, 'Table_WhiteSheetCover');
+    clothCore.position.y = 0.42;
+    const clothTop = makeMesh(new THREE.BoxGeometry(1.00, 0.04, 1.20), mats.doorWhite, 'Table_WhiteClothTop');
+    clothTop.position.y = 0.74;
+    // Slight draped corner pleats
+    [[-0.49, 0.59], [0.49, 0.59], [-0.49, -0.59], [0.49, -0.59]].forEach(([px, pz], pi) => {
+      const pleat = makeMesh(new THREE.CylinderGeometry(0.035, 0.065, 0.58, 8), mats.doorWhite, `Table_ClothPleat_${pi}`);
+      pleat.position.set(px, 0.43, pz);
+      upTable.add(pleat);
+    });
+    upTable.add(clothCore, clothTop);
+    // Lower inverted black slatted patio tabletop
+    const blkBotFrame = makeMesh(new THREE.BoxGeometry(0.84, 0.055, 1.10), blackPatioMat, 'UpsideDown_TableBottomFrame');
+    blkBotFrame.position.set(0.02, 0.785, 0.02);
+    upTable.add(blkBotFrame);
+    // Upper inverted black slatted patio tabletop (slightly offset, with visible plank slats + 4 tall vertical black legs pointing straight UP! sun_05!)
+    const blkTopFrame = makeMesh(new THREE.BoxGeometry(0.80, 0.055, 0.94), blackPatioMat, 'UpsideDown_TableTopFrame');
+    blkTopFrame.position.set(0.02, 0.845, -0.06);
+    upTable.add(blkTopFrame);
+    for (let s = -3; s <= 3; s++) {
+      const tSlat = makeMesh(new THREE.BoxGeometry(0.74, 0.018, 0.105), mats.castIron, `UpsideDown_Slat_${s}`);
+      tSlat.position.set(0.02, 0.875, -0.06 + s * 0.122);
+      upTable.add(tSlat);
+    }
+    [[-0.36, -0.49], [0.40, -0.49], [-0.36, 0.37], [0.40, 0.37]].forEach(([lx, lz], i) => {
+      const leg = makeMesh(new THREE.BoxGeometry(0.044, 0.68, 0.044), blackPatioMat, `UD_Leg_${i}`);
+      leg.position.set(lx, 1.20, lz);
+      upTable.add(leg);
     });
     tagClutter(upTable);
     sun.add(upTable);
 
-    const gardenBench = makeMesh(new THREE.BoxGeometry(1.38, 0.76, 0.54), mats.darkWood, 'Sunroom_GardenBench');
-    gardenBench.position.set(-7.75, 0.38, NORTH.zSunS - 0.52);
-    gardenBench.rotation.y = 0.28;
-    sun.add(gardenBench);
+    // --- 10d. CENTER-WEST ZONE: White Tubular A-Frame Stand + Draped Sheet + Leather Straps + Navy Baby Stroller + Kids' Chair (sun_03, sun_04, aud_sunroom_2!) ---
+    const aFrame = new THREE.Group();
+    aFrame.name = 'Sunroom_WhiteAFrameStand';
+    aFrame.position.set(-7.26, 0, -5.88);
+    aFrame.rotation.y = 0.08;
+    const afSpan = 1.56;
+    const afH = 1.54;
+    const afSplay = 0.42;
+    // Galvanized top crossbar + weathered rust collar joints at both apexes (sun_03, sun_04, aud_sunroom_2!)
+    const topBar = makeMesh(new THREE.CylinderGeometry(0.019, 0.019, afSpan + 0.12, 12), mats.stainless, 'AFrame_TopCrossbar');
+    topBar.rotation.z = Math.PI / 2;
+    topBar.position.set(0, afH, 0);
+    aFrame.add(topBar);
+    [-afSpan / 2, afSpan / 2].forEach((ex, ei) => {
+      const collar = makeMesh(new THREE.BoxGeometry(0.075, 0.09, 0.075), rustJointMat, `AFrame_RustCollar_${ei}`);
+      collar.position.set(ex, afH - 0.03, 0);
+      aFrame.add(collar);
+      [-1, 1].forEach((side, si) => {
+        const legLen = Math.hypot(afH, afSplay);
+        const leg = makeMesh(new THREE.CylinderGeometry(0.014, 0.014, legLen, 10), mats.trimWhite, `AFrame_Leg_${ei}_${si}`);
+        leg.position.set(ex, afH / 2, side * afSplay / 2);
+        leg.rotation.x = -side * Math.atan2(afSplay, afH);
+        aFrame.add(leg);
+      });
+      // Horizontal mid tie bar connecting front & back A-frame legs
+      const tie = makeMesh(new THREE.CylinderGeometry(0.011, 0.011, afSplay * 1.15, 8), mats.trimWhite, `AFrame_SideTie_${ei}`);
+      tie.rotation.x = Math.PI / 2;
+      tie.position.set(ex, 0.68, 0);
+      aFrame.add(tie);
+    });
+    // Folded Pale-Grey/Off-White Sheet Draped Over East End of Top Bar (hanging cleanly clear of stroller! sun_03, aud_sunroom_2!)
+    const sheetGrp = new THREE.Group();
+    sheetGrp.name = 'AFrame_DrapedSheet';
+    sheetGrp.position.set(0.42, afH, 0);
+    const sCrest = makeMesh(new THREE.CylinderGeometry(0.052, 0.052, 0.34, 12), sheetGrey, 'Sheet_Crest');
+    sCrest.rotation.z = Math.PI / 2;
+    sCrest.position.set(0, 0.01, 0);
+    const sFoldF = makeMesh(new THREE.BoxGeometry(0.32, 0.78, 0.050), sheetGrey, 'Sheet_FrontDrop');
+    sFoldF.position.set(0.01, -0.39, 0.052);
+    sFoldF.rotation.x = 0.07;
+    const sFoldB = makeMesh(new THREE.BoxGeometry(0.30, 0.72, 0.046), sheetGrey, 'Sheet_BackDrop');
+    sFoldB.position.set(-0.01, -0.36, -0.048);
+    sFoldB.rotation.x = -0.05;
+    const sPleat = makeMesh(new THREE.CylinderGeometry(0.030, 0.048, 0.76, 8), sheetGrey, 'Sheet_CenterPleat');
+    sPleat.position.set(0.08, -0.39, 0.068);
+    sheetGrp.add(sCrest, sFoldF, sFoldB, sPleat);
+    aFrame.add(sheetGrp);
+    // Twin Dark Reddish-Brown Leather Straps Looped Over West-Center Top Crossbar (sun_04!)
+    [-0.22, -0.08].forEach((sx, si) => {
+      const sLoop = makeMesh(new THREE.TorusGeometry(0.030, 0.010, 6, 12), leatherStrapMat, `AFrame_LeatherLoop_${si}`);
+      sLoop.rotation.y = Math.PI / 2;
+      sLoop.position.set(sx, afH, 0);
+      const sDrop1 = makeMesh(new THREE.BoxGeometry(0.034, 0.62, 0.008), leatherStrapMat, `AFrame_LeatherDropA_${si}`);
+      sDrop1.position.set(sx, afH - 0.32, 0.025);
+      const sDrop2 = makeMesh(new THREE.BoxGeometry(0.034, 0.56, 0.008), leatherStrapMat, `AFrame_LeatherDropB_${si}`);
+      sDrop2.position.set(sx, afH - 0.29, -0.025);
+      aFrame.add(sLoop, sDrop1, sDrop2);
+    });
+    tagClutter(aFrame);
+    sun.add(aFrame);
+
+    // Classic Navy-Blue Baby Stroller / Pram ("barnvagn") parked cleanly BETWEEN A-frame legs (zero leg/sheet intersection! sun_03, aud_sunroom_2!)
+    const pram = new THREE.Group();
+    pram.name = 'Sunroom_NavyBabyStroller';
+    pram.position.set(-7.10, 0, -6.26);
+    pram.rotation.y = 0.12;
+    // 4 spoked silver-rim wheels + chrome folding scissor chassis + lower wire basket
+    [[-0.28, -0.20], [0.28, -0.20], [-0.28, 0.20], [0.28, 0.20]].forEach(([wx, wz], wi) => {
+      const tire = makeMesh(new THREE.TorusGeometry(0.114, 0.018, 8, 18), tubGrey, `Pram_Tire_${wi}`);
+      tire.position.set(wx, 0.132, wz);
+      const rim = makeMesh(new THREE.CylinderGeometry(0.096, 0.096, 0.012, 12), mats.chrome, `Pram_Rim_${wi}`);
+      rim.rotation.x = Math.PI / 2;
+      rim.position.set(wx, 0.132, wz);
+      pram.add(tire, rim);
+    });
+    [-0.18, 0.18].forEach((cz, ci) => {
+      const strutA = makeMesh(new THREE.CylinderGeometry(0.009, 0.009, 0.68, 8), mats.chrome, `Pram_ChassisA_${ci}`);
+      strutA.rotation.z = 0.92;
+      strutA.position.set(0, 0.33, cz);
+      const strutB = makeMesh(new THREE.CylinderGeometry(0.009, 0.009, 0.68, 8), mats.chrome, `Pram_ChassisB_${ci}`);
+      strutB.rotation.z = -0.92;
+      strutB.position.set(0, 0.33, cz);
+      pram.add(strutA, strutB);
+    });
+    const wireBasket = makeMesh(new THREE.BoxGeometry(0.44, 0.03, 0.32), mats.chrome, 'Pram_WireBasket');
+    wireBasket.position.set(0, 0.23, 0);
+    const bassinet = makeMesh(new THREE.BoxGeometry(0.72, 0.24, 0.38), navyPramMat, 'Pram_NavyBassinet');
+    bassinet.position.set(0.02, 0.54, 0);
+    const pramInterior = makeMesh(new THREE.BoxGeometry(0.50, 0.025, 0.31), mats.castIron, 'Pram_InnerCushion');
+    pramInterior.position.set(-0.06, 0.662, 0);
+    // Rounded transverse folded navy pram canopy arching cleanly UPWARD (+Y) across bassinet width (Z) at East end!
+    const foldedHood = makeMesh(new THREE.CylinderGeometry(0.185, 0.185, 0.385, 14, 1, false, -Math.PI / 2, Math.PI), navyPramMat, 'Pram_FoldedCanopy');
+    foldedHood.rotation.x = -Math.PI / 2;
+    foldedHood.scale.set(0.95, 0.85, 1.0);
+    foldedHood.position.set(0.20, 0.655, 0);
+    // Tall curved white foam-wrapped push handle arcing up from bassinet side pivots at West end (sun_03, aud_sunroom_2!)
+    [-0.195, 0.195].forEach((hz, hi) => {
+      const hArm = makeMesh(new THREE.CylinderGeometry(0.011, 0.011, 0.46, 8), mats.trimWhite, `Pram_HandleArm_${hi}`);
+      hArm.rotation.z = 0.62;
+      hArm.position.set(-0.40, 0.72, hz);
+      pram.add(hArm);
+    });
+    const hGrip = makeMesh(new THREE.CylinderGeometry(0.016, 0.016, 0.40, 10), mats.trimWhite, 'Pram_WhitePushBar');
+    hGrip.rotation.x = Math.PI / 2;
+    hGrip.position.set(-0.53, 0.90, 0);
+    pram.add(wireBasket, bassinet, pramInterior, foldedHood, hGrip);
+    tagClutter(pram);
+    sun.add(pram);
+
+    // Tipped small white slatted wooden kids' chair & mint-green kids' tricycle peek beside stroller (aud_sunroom_2!)
+    const kidsChair = new THREE.Group();
+    kidsChair.name = 'Sunroom_TippedKidsChair';
+    kidsChair.position.set(-7.66, 0.24, -6.38);
+    kidsChair.rotation.set(0.32, 0.52, 1.38);
+    const kcSeat = makeMesh(new THREE.BoxGeometry(0.30, 0.025, 0.30), mats.trimWhite, 'KidsChair_Seat');
+    const kcBack = makeMesh(new THREE.BoxGeometry(0.30, 0.32, 0.025), mats.trimWhite, 'KidsChair_Back');
+    kcBack.position.set(0, 0.16, -0.14);
+    kidsChair.add(kcSeat, kcBack);
+    [[-0.13, -0.13], [0.13, -0.13], [-0.13, 0.13], [0.13, 0.13]].forEach(([lx, lz], li) => {
+      const l = makeMesh(new THREE.BoxGeometry(0.024, 0.28, 0.024), mats.trimWhite, `KidsChair_Leg_${li}`);
+      l.position.set(lx, -0.14, lz);
+      kidsChair.add(l);
+    });
+    const trikeFrame = makeMesh(new THREE.TorusGeometry(0.11, 0.018, 8, 14), trikeMintMat, 'Sunroom_MintTrikeWheel');
+    trikeFrame.position.set(-0.08, -0.10, 0.18);
+    kidsChair.add(trikeFrame);
+    tagClutter(kidsChair);
+    sun.add(kidsChair);
+
+    // --- 10e. SOUTH-WEST CORNER: Dark-Wood Slatted Cast-Iron Park Bench + White Plastic Sack + 2 Leaning Folded Black Chairs (sun_04, gar_10!) ---
+    const benchGrp = new THREE.Group();
+    benchGrp.name = 'Sunroom_GardenBench';
+    benchGrp.position.set(-8.10, 0, -5.48);
+    benchGrp.rotation.y = 0.52;
+    const bLen = 1.24;
+    // 5 dark-teak wooden seat slats + 4 angled backrest slats
+    for (let si = 0; si < 5; si++) {
+      const slat = makeMesh(new THREE.BoxGeometry(bLen, 0.024, 0.068), benchWoodMat, `ParkBench_SeatSlat_${si}`);
+      slat.position.set(0, 0.42 - si * 0.004, -0.14 + si * 0.08);
+      benchGrp.add(slat);
+    }
+    for (let bi = 0; bi < 4; bi++) {
+      const bSlat = makeMesh(new THREE.BoxGeometry(bLen, 0.068, 0.024), benchWoodMat, `ParkBench_BackSlat_${bi}`);
+      bSlat.position.set(0, 0.52 + bi * 0.082, -0.22 - bi * 0.024);
+      bSlat.rotation.x = -0.28;
+      benchGrp.add(bSlat);
+    }
+    // Cast-iron curved leg & armrest end frames
+    [-bLen / 2 + 0.08, bLen / 2 - 0.08].forEach((ex, ei) => {
+      const fLeg = makeMesh(new THREE.BoxGeometry(0.032, 0.46, 0.042), mats.castIron, `ParkBench_FLeg_${ei}`);
+      fLeg.position.set(ex, 0.23, 0.18);
+      fLeg.rotation.x = -0.12;
+      const bLeg = makeMesh(new THREE.BoxGeometry(0.032, 0.84, 0.042), mats.castIron, `ParkBench_BLeg_${ei}`);
+      bLeg.position.set(ex, 0.42, -0.22);
+      bLeg.rotation.x = -0.18;
+      const arm = makeMesh(new THREE.BoxGeometry(0.028, 0.024, 0.42), mats.castIron, `ParkBench_Arm_${ei}`);
+      arm.position.set(ex, 0.56, -0.02);
+      arm.rotation.x = 0.14;
+      const armPost = makeMesh(new THREE.BoxGeometry(0.024, 0.14, 0.024), mats.castIron, `ParkBench_ArmPost_${ei}`);
+      armPost.position.set(ex, 0.48, 0.16);
+      benchGrp.add(fLeg, bLeg, arm, armPost);
+    });
+    // Plump tied off-white plastic garden sack resting on seat of park bench (sun_04, gar_10!)
+    const sackMat = new THREE.MeshStandardMaterial({ name: 'Sunroom_BenchWhiteSack', color: 0xe8eae4, roughness: 0.76 });
+    const benchSack = makeMesh(new THREE.SphereGeometry(0.20, 12, 10), sackMat, 'ParkBench_WhiteSack');
+    benchSack.scale.set(1.22, 0.80, 0.94);
+    benchSack.position.set(-0.22, 0.55, 0.02);
+    const sackKnot = makeMesh(new THREE.ConeGeometry(0.06, 0.10, 8), sackMat, 'ParkBench_SackKnot');
+    sackKnot.position.set(-0.20, 0.72, 0.01);
+    sackKnot.rotation.z = -0.18;
+    tagClutter(benchSack);
+    tagClutter(sackKnot);
+    benchGrp.add(benchSack, sackKnot);
+    sun.add(benchGrp);
+
+    // Two Folded Black Metal Lounger Chairs leaning cleanly on terracotta floor against SW South sliding glass wall (sun_04, gar_10_deck_wide!)
+    [0, 1].forEach((fi) => {
+      const fc = makeMesh(new THREE.BoxGeometry(0.54, 0.88, 0.055), blackPatioMat, `Sunroom_SWFoldedChair_${fi}`);
+      fc.position.set(-8.36 + fi * 0.05, 0.415, NORTH.zSunS - 0.24 - fi * 0.065);
+      fc.rotation.set(-0.34, 0.10, 0.0);
+      tagClutter(fc);
+      sun.add(fc);
+    });
 
     furnGroup.add(sun);
   }
