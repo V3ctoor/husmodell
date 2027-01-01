@@ -263,7 +263,7 @@
     </div>
 
     <div class="section">
-      <div class="section-title">Camera Views (21)</div>
+      <div class="section-title">Camera Views (24)</div>
       <div class="preset-grid" id="preset-buttons"></div>
     </div>
 
@@ -281,6 +281,7 @@
       <div class="section-title">Layers & Visibility</div>
       <div class="toggle-list">
         <label class="toggle-item"><input type="checkbox" id="chk-garden" checked /> Garden</label>
+        <label class="toggle-item"><input type="checkbox" id="chk-neighborhood" checked /> Neighborhood</label>
         <label class="toggle-item"><input type="checkbox" id="chk-grass" checked /> 3D Grass</label>
         <label class="toggle-item"><input type="checkbox" id="chk-furn" checked /> Furniture</label>
         <label class="toggle-item"><input type="checkbox" id="chk-clutter" checked /> Details</label>
@@ -323,6 +324,7 @@
       createAtmosphereAndFoliagePolish,
       createExteriorEveningLights,
     } from './src/graphicsUpgrade.js';
+    import { buildNeighborhoodScene } from './src/neighborhoodBuilder.js';
 
     const container = document.getElementById('canvas-wrap');
     const labelLayer = document.getElementById('label-layer');
@@ -341,12 +343,12 @@
     scene.background = new THREE.Color(0x9eaab8);
     scene.fog = new THREE.FogExp2(0x9eaab8, 0.0048);
 
-    const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.08, 280);
+    const camera = new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.08, 1800);
 
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.dampingFactor = 0.07;
-    controls.maxDistance = 58;
+    controls.maxDistance = 260;
     controls.minDistance = 0.25;
     controls.maxPolarAngle = Math.PI * 0.495; // Prevent diving below lawn ground plane!
 
@@ -365,6 +367,22 @@
 
     const atmosphereGroup = createAtmosphereAndFoliagePolish({ GARDEN });
     scene.add(atmosphereGroup);
+
+    // Real-Terrain Multi-Ring LOD Neighborhood (async load from anonymized src/terrainData.json)
+    let neighborhood = null;
+    let shortStreetMesh = null;
+    refs.gardenGroup.traverse((o) => {
+      if (o.isMesh && o.material && o.material.name === 'Street_RoadSurface') shortStreetMesh = o;
+    });
+    buildNeighborhoodScene({ GARDEN }).then((nb) => {
+      neighborhood = nb;
+      scene.add(nb.root);
+      syncGardenVisibility();
+      if (lightingMode === 'evening') nb.setEveningStrength(1.0);
+      else if (lightingMode === 'golden') nb.setEveningStrength(0.28);
+    }).catch((err) => {
+      console.warn('Neighborhood terrain unavailable, keeping placeholder horizon:', err);
+    });
 
     // Upgraded Outdoor Lighting Rig (4K Shadows + Cool Sky Counter-Fill + Practical Evening Lights!)
     const outdoorHemi = new THREE.HemisphereLight(0xdce8f6, 0x4b5e36, 0.72);
@@ -466,6 +484,10 @@
       { id: 'blue_laundry', label: '19. Blue Laundry',  pos: [0.68, 1.50, -6.84], target: [-2.65, 1.06, -6.92],fov: 70, floor: 'both',  cutaway: 'full' },
       { id: 'yellow_util',  label: '20. Yellow Utility',pos: [-0.68, 1.46, -9.04], target: [-4.60, 1.06, -8.84],fov: 70, floor: 'both',  cutaway: 'full' },
       { id: 'brick_sunroom',label: '21. Brick Sunroom', pos: [-4.68, 1.52, -5.22],target: [-7.05, 0.98, -6.68],fov: 72, floor: 'both',  cutaway: 'full' },
+      { id: 'nb_aerial',    label: '22. Neighborhood',  pos: [52.0, 44.0, 56.0],  target: [-4.0, 1.5, -14.0],  fov: 48, floor: 'both',  cutaway: 'exterior' },
+      { id: 'nb_street',    label: '23. Street View',   pos: [12.20, 2.25, -49.5], target: [12.5, 1.9, -10.0],  fov: 58, floor: 'both',  cutaway: 'exterior' },
+      { id: 'nb_roof_win',  label: '24. Roof Window',   pos: [-2.45, 4.45, 1.25], target: [-28.0, 2.6, 1.5],   fov: 58, floor: 'both',  cutaway: 'exterior' },
+      { id: 'nb_map',       label: '25. Area Map',      pos: [-26.0, 225.0, -19.5], target: [-26.0, 0.0, -20.0], fov: 54, floor: 'both', cutaway: 'exterior' },
     ];
 
     let floorMode = 'both';
@@ -647,6 +669,7 @@
         fillDir.color.setHex(0xb8d0ee);
         fillDir.intensity = 0.42;
         exteriorEveningLights.setEveningStrength(0.0);
+        if (neighborhood) neighborhood.setEveningStrength(0.0);
         a.hemi.intensity = 0.65;
         a.skyDir.intensity = 1.4;
         a.skyFill.intensity = 2.0;
@@ -666,6 +689,7 @@
         fillDir.color.setHex(0x7ca2dc);
         fillDir.intensity = 0.48;
         exteriorEveningLights.setEveningStrength(0.28);
+        if (neighborhood) neighborhood.setEveningStrength(0.28);
         a.hemi.intensity = 0.55;
         a.skyDir.intensity = 1.3;
         a.skyFill.intensity = 1.5;
@@ -685,6 +709,7 @@
         fillDir.color.setHex(0x283e66);
         fillDir.intensity = 0.16;
         exteriorEveningLights.setEveningStrength(1.0);
+        if (neighborhood) neighborhood.setEveningStrength(1.0);
         a.hemi.intensity = 0.22;
         a.skyDir.intensity = 0.22;
         a.skyFill.intensity = 0.42;
@@ -704,6 +729,7 @@
         fillDir.color.setHex(0xdce6f5);
         fillDir.intensity = 0.55;
         exteriorEveningLights.setEveningStrength(0.0);
+        if (neighborhood) neighborhood.setEveningStrength(0.0);
         a.hemi.intensity = 1.2;
         a.skyDir.intensity = 1.5;
         a.skyFill.intensity = 2.1;
@@ -735,14 +761,22 @@
     });
 
     const chkGarden = document.getElementById('chk-garden');
+    const chkNeighborhood = document.getElementById('chk-neighborhood');
     const chkGrass = document.getElementById('chk-grass');
     function syncGardenVisibility() {
       const gOn = chkGarden.checked;
+      const nbOn = gOn && chkNeighborhood.checked && !!neighborhood;
       refs.gardenGroup.visible = gOn;
       atmosphereGroup.visible = gOn;
       grassField.mesh.visible = gOn && chkGrass.checked;
+      if (neighborhood) neighborhood.root.visible = nbOn;
+      if (atmosphereGroup.userData.placeholderHorizon) {
+        atmosphereGroup.userData.placeholderHorizon.visible = !nbOn;
+      }
+      if (shortStreetMesh) shortStreetMesh.visible = !nbOn;
     }
     chkGarden.addEventListener('change', syncGardenVisibility);
+    chkNeighborhood.addEventListener('change', syncGardenVisibility);
     chkGrass.addEventListener('change', syncGardenVisibility);
     document.getElementById('chk-furn').addEventListener('change', (e) => {
       refs.furnGroups.forEach((g) => { g.visible = e.target.checked; });

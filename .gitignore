@@ -14,6 +14,16 @@ room_model.glb
 room_model.obj
 room_model.mtl
 
+# Private local terrain downloads, satellite maps & coordinates (never publish!)
+local_terrain/
+.env.local
+map.png
+map.jpg
+*.tif
+*.tiff
+*.laz
+*.las
+
 # OS & editor files
 .DS_Store
 Thumbs.db

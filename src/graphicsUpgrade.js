@@ -284,7 +284,7 @@ export const SKY_MOODS = {
     starStrength: 0.0,
     sunHalo: 0.42,
     fogColor: 0xd0dae4,
-    fogDensity: 0.0068,
+    fogDensity: 0.0022,
   },
   golden: {
     zenith: 0x3f6ea6,
@@ -298,7 +298,7 @@ export const SKY_MOODS = {
     starStrength: 0.0,
     sunHalo: 1.10,
     fogColor: 0xe6b688,
-    fogDensity: 0.0074,
+    fogDensity: 0.0026,
   },
   evening: {
     zenith: 0x0b152a,
@@ -312,7 +312,7 @@ export const SKY_MOODS = {
     starStrength: 1.0,
     sunHalo: 0.35,
     fogColor: 0x23334f,
-    fogDensity: 0.0092,
+    fogDensity: 0.0032,
   },
   studio: {
     zenith: 0x2c3646,
@@ -353,7 +353,7 @@ export function createSkyAndEnvironment(scene, renderer) {
     depthWrite: false,
     fog: false,
   });
-  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(125, 40, 24), skyMat);
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(960, 40, 24), skyMat);
   skyDome.name = 'Procedural_Nordic_SkyDome';
   skyDome.renderOrder = -10;
   scene.add(skyDome);
@@ -733,7 +733,9 @@ export function createAtmosphereAndFoliagePolish({ GARDEN }) {
   if (redFuzz.instanceColor) redFuzz.instanceColor.needsUpdate = true;
   group.add(redFuzz);
 
-  // 4c. Surrounding Ground Skirt, Extended Neighborhood Street & Multi-Tier Distant Nordic Spruce Groves!
+  // 4c. Placeholder Ground Skirt, Extended Street & Spruce Ring (automatically hidden when real LiDAR Neighborhood is active!)
+  const placeholderHorizon = new THREE.Group();
+  placeholderHorizon.name = 'Placeholder_Horizon_Surroundings';
   const farGround = new THREE.Mesh(
     new THREE.CircleGeometry(122, 48),
     new THREE.MeshStandardMaterial({ color: 0x4b6132, roughness: 0.98, envMapIntensity: 0.32 })
@@ -742,7 +744,7 @@ export function createAtmosphereAndFoliagePolish({ GARDEN }) {
   farGround.rotation.x = -Math.PI / 2;
   farGround.position.set(-1.5, GARDEN.groundY - 0.11, -2.0);
   farGround.receiveShadow = false;
-  group.add(farGround);
+  placeholderHorizon.add(farGround);
 
   // Extend the East residential street seamlessly North & South into the horizon mist!
   const farStreetMat = new THREE.MeshStandardMaterial({ color: 0x4b4e54, roughness: 0.92 });
@@ -750,7 +752,7 @@ export function createAtmosphereAndFoliagePolish({ GARDEN }) {
   farStreet.name = 'Horizon_ExtendedStreet';
   farStreet.rotation.x = -Math.PI / 2;
   farStreet.position.set((GARDEN.xEast + GARDEN.xStreetEnd) / 2 + 0.1, GARDEN.groundY - 0.095, -2.0);
-  group.add(farStreet);
+  placeholderHorizon.add(farStreet);
 
   // Multi-tier layered distant Nordic spruce trees (4 overlapping tiers per tree, realistic scale at r = 46..78 m!)
   const treeCount = 68;
@@ -809,7 +811,9 @@ export function createAtmosphereAndFoliagePolish({ GARDEN }) {
   pines.instanceMatrix.needsUpdate = true;
   if (pines.instanceColor) pines.instanceColor.needsUpdate = true;
   trunks.instanceMatrix.needsUpdate = true;
-  group.add(pines, trunks);
+  placeholderHorizon.add(pines, trunks);
+  group.add(placeholderHorizon);
+  group.userData.placeholderHorizon = placeholderHorizon;
 
   return group;
 }
