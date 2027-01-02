@@ -76,6 +76,7 @@ export function createWalkAndDoorController({
   let lastShadowUpdateTime = 0;
 
   const keys = { w: false, a: false, s: false, d: false, shift: false };
+  const touchMove = { fwd: 0, right: 0, sprint: false };
   const euler = new THREE.Euler(0, 0, 0, 'YXZ');
   const fwd = new THREE.Vector3();
   const right = new THREE.Vector3();
@@ -255,6 +256,10 @@ export function createWalkAndDoorController({
     if (!active) return;
     active = false;
     keys.w = keys.a = keys.s = keys.d = keys.shift = false;
+    touchMove.fwd = 0;
+    touchMove.right = 0;
+    touchMove.sprint = false;
+    lookPointerId = null;
     if (document.pointerLockElement === domElement) {
       document.exitPointerLock();
     }
@@ -269,7 +274,7 @@ export function createWalkAndDoorController({
   }
 
   // ==================== INPUT LISTENERS ====================
-  let isDraggingLook = false;
+  let lookPointerId = null;
   let downOnCanvas = false;
   let downX = 0;
   let downY = 0;
@@ -277,17 +282,23 @@ export function createWalkAndDoorController({
   let lastMouseY = 0;
 
   domElement.addEventListener('pointerdown', (e) => {
-    if (e.button !== 0) return;
-    downOnCanvas = true;
-    downX = lastMouseX = e.clientX;
-    downY = lastMouseY = e.clientY;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (active) {
       if (document.pointerLockElement === domElement) {
         // Already locked: left-click interacts with targeted door!
         if (activePromptDoor) toggleDoor(activePromptDoor);
-      } else {
-        isDraggingLook = true;
+        return;
       }
+      // Track only one look finger/mouse pointer so left-thumb joystick can run simultaneously!
+      if (lookPointerId !== null) return;
+      lookPointerId = e.pointerId;
+      downOnCanvas = true;
+      downX = lastMouseX = e.clientX;
+      downY = lastMouseY = e.clientY;
+    } else {
+      downOnCanvas = true;
+      downX = lastMouseX = e.clientX;
+      downY = lastMouseY = e.clientY;
     }
   });
 
@@ -297,42 +308,49 @@ export function createWalkAndDoorController({
       yaw -= e.movementX * 0.0022;
       pitch = Math.max(-1.42, Math.min(1.42, pitch - e.movementY * 0.0022));
       applyCameraLook();
-    } else if (isDraggingLook) {
+    } else if (lookPointerId === e.pointerId) {
       const dx = e.clientX - lastMouseX;
       const dy = e.clientY - lastMouseY;
       lastMouseX = e.clientX;
       lastMouseY = e.clientY;
-      yaw -= dx * 0.0042;
-      pitch = Math.max(-1.42, Math.min(1.42, pitch - dy * 0.0042));
+      const sens = e.pointerType === 'touch' ? 0.0052 : 0.0042;
+      yaw -= dx * sens;
+      pitch = Math.max(-1.42, Math.min(1.42, pitch - dy * sens));
       applyCameraLook();
     }
   });
 
-  window.addEventListener('pointerup', (e) => {
-    if (e.button !== 0) return;
-    const wasCanvas = downOnCanvas && e.target === domElement;
-    downOnCanvas = false;
-    const moved = Math.hypot(e.clientX - downX, e.clientY - downY);
-    isDraggingLook = false;
+  function handlePointerEnd(e) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (active && lookPointerId !== null && e.pointerId !== lookPointerId) return;
 
-    if (!wasCanvas || moved > 5 || isInputBlocked()) return; // Was a UI click, orbit drag, or Measure/Blueprint mode
+    const wasCanvas = downOnCanvas && (active ? lookPointerId === e.pointerId : e.target === domElement);
+    if (lookPointerId === e.pointerId) lookPointerId = null;
+    if (wasCanvas) downOnCanvas = false;
+
+    const moved = Math.hypot(e.clientX - downX, e.clientY - downY);
+    const tapTol = e.pointerType === 'touch' ? 10 : 5;
+    if (!wasCanvas || moved > tapTol || isInputBlocked()) return; // Was a UI click, orbit drag, or Measure/Blueprint mode
 
     if (active) {
       if (document.pointerLockElement !== domElement) {
-        // Check if user clicked directly on a door first; otherwise engage Pointer Lock for FPS look
+        // Check if user tapped/clicked directly on a door first; otherwise engage Pointer Lock on mouse
         const hitDoor = raycastDoorAtClient(e.clientX, e.clientY, 4.5);
         if (hitDoor) {
           toggleDoor(hitDoor);
-        } else if (domElement.requestPointerLock) {
+        } else if (e.pointerType === 'mouse' && domElement.requestPointerLock) {
           try { domElement.requestPointerLock(); } catch (_) {}
         }
       }
     } else {
-      // Orbit mode bonus: clicking directly on any door opens/closes it too!
+      // Orbit mode bonus: clicking/tapping directly on any door opens/closes it too!
       const hitDoor = raycastDoorAtClient(e.clientX, e.clientY, 45);
       if (hitDoor) toggleDoor(hitDoor);
     }
-  });
+  }
+
+  window.addEventListener('pointerup', handlePointerEnd);
+  window.addEventListener('pointercancel', handlePointerEnd);
 
   function raycastDoorAtClient(clientX, clientY, maxDist) {
     const rect = domElement.getBoundingClientRect();
@@ -411,17 +429,19 @@ export function createWalkAndDoorController({
 
     if (!active) return;
 
-    // 2. First-person WASD horizontal locomotion
-    const fInput = (keys.w ? 1 : 0) - (keys.s ? 1 : 0);
-    const rInput = (keys.d ? 1 : 0) - (keys.a ? 1 : 0);
+    // 2. First-person WASD + analog mobile thumbstick horizontal locomotion
+    const fInput = Math.max(-1, Math.min(1, ((keys.w ? 1 : 0) - (keys.s ? 1 : 0)) + touchMove.fwd));
+    const rInput = Math.max(-1, Math.min(1, ((keys.d ? 1 : 0) - (keys.a ? 1 : 0)) + touchMove.right));
+    const inputMag = Math.min(1, Math.hypot(fInput, rInput));
     let moving = false;
 
-    if (fInput !== 0 || rInput !== 0) {
+    if (inputMag > 0.04) {
       moving = true;
       fwd.set(-Math.sin(yaw), 0, -Math.cos(yaw));
       right.set(Math.cos(yaw), 0, -Math.sin(yaw));
       moveVec.set(0, 0, 0).addScaledVector(fwd, fInput).addScaledVector(right, rInput).normalize();
-      const spd = keys.shift ? RUN_SPEED : WALK_SPEED;
+      const sprinting = keys.shift || touchMove.sprint;
+      const spd = (sprinting ? RUN_SPEED : WALK_SPEED) * inputMag;
       let nextX = camera.position.x + moveVec.x * spd * dt;
       let nextZ = camera.position.z + moveVec.z * spd * dt;
 
@@ -449,7 +469,7 @@ export function createWalkAndDoorController({
 
       camera.position.x = nextX;
       camera.position.z = nextZ;
-      bobPhase += dt * (keys.shift ? 11.5 : 8.2);
+      bobPhase += dt * ((keys.shift || touchMove.sprint) ? 11.5 : 8.2) * Math.max(0.45, inputMag);
     }
 
     // 3. Smooth multi-level floor height & subtle walking head-bob
@@ -511,6 +531,11 @@ export function createWalkAndDoorController({
     toggleDoor,
     findDoorById,
     setAutoOpen(v) { autoOpen = !!v; onPromptChange(activePromptDoor, { autoOpen }); },
+    setTouchMove(fwdVal, rightVal) {
+      touchMove.fwd = Math.max(-1, Math.min(1, Number(fwdVal) || 0));
+      touchMove.right = Math.max(-1, Math.min(1, Number(rightVal) || 0));
+    },
+    setTouchSprint(v) { touchMove.sprint = !!v; },
     update,
   };
 }
