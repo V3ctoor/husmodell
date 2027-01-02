@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { buildDirectNeighbors } from './directNeighborsBuilder.js';
+import { optimizeSceneHierarchy } from './perfOptimizer.js';
 
 /**
  * Multi-Ring Real-Terrain LOD Neighborhood Builder for Villa #45.
@@ -164,16 +165,15 @@ function buildTerrainRingMesh(ring, { hole = null, yOffset = 0, name }) {
   geo.setIndex(indices);
   geo.computeVertexNormals();
 
-  const mat = new THREE.MeshStandardMaterial({
+  const mat = new THREE.MeshLambertMaterial({
     vertexColors: true,
-    roughness: 0.96,
-    metalness: 0.0,
-    envMapIntensity: 0.36,
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.name = name;
-  mesh.receiveShadow = true;
+  mesh.receiveShadow = name === 'Terrain_Ring1_Inner120m';
   mesh.castShadow = false;
+  mesh.matrixAutoUpdate = false;
+  mesh.updateMatrix();
   return mesh;
 }
 
@@ -248,7 +248,7 @@ function buildTerrainRibbon(waypoints, width, yLift, sampleY, mat, name, segLen 
 
 // Smooth terrain-conforming circular asphalt junction pad (rounds T-junctions & cul-de-sac ends cleanly!)
 function buildIntersectionPad(cx, cz, radius, yLift, sampleY, mat, name) {
-  const segs = 16;
+  const segs = 28;
   const positions = new Float32Array((segs + 1) * 3);
   const cy = sampleY(cx, cz) + yLift;
   positions[0] = cx;
@@ -429,9 +429,8 @@ function addHouseWing(parent, wing, sharedMats, eveningWinMats, defaultWallMat, 
     wg.add(chim);
   }
 
-  // Subtle dark windows with crisp white casings on both long facades
-  const winMat = sharedMats.neighborWin.clone();
-  eveningWinMats.push(winMat);
+  // Share 2 evening window materials across all outer Tier-1 houses so batching collapses them cleanly!
+  const winMat = sharedMats.getSharedWinMat();
   const winCount = Math.max(2, Math.min(5, Math.floor(w / 3.4)));
   [-1, 1].forEach((side) => {
     for (let i = 0; i < winCount; i++) {
@@ -698,7 +697,7 @@ export async function buildNeighborhoodScene({ GARDEN } = {}) {
   const roadDefs = [
     // Main East Street past Villa #45 -> gentle NNW bend past North L-house -> straight NNW North Cul-de-sac
     {
-      name: 'Road_MainEastStreet', width: 4.8, yLift: 0.062, mat: roadAsphalt,
+      name: 'Road_MainEastStreet', width: 4.8, yLift: 0.022, mat: roadAsphalt,
       pts: [
         [roadX, 20.0], [roadX, -16.0], [roadX, -51.5],
         [11.4, -56.2], [8.5, -60.5], [4.5, -63.0],
@@ -762,7 +761,7 @@ export async function buildNeighborhoodScene({ GARDEN } = {}) {
 
   // Smooth rounded asphalt junction pads cleanly capping T-junctions & cul-de-sac top (zero crossing diamonds!)
   [
-    [roadX, 20.0, 3.8, 'Junction_SouthT'],
+    [roadX, 20.0, 4.4, 'Junction_SouthT'],
     [4.5, -63.0, 4.0, 'Junction_NorthY'],
     [-114.5, 20.0, 3.8, 'Junction_SWCorner'],
     [-114.5, -63.0, 3.8, 'Junction_NWCorner'],
@@ -830,17 +829,23 @@ export async function buildNeighborhoodScene({ GARDEN } = {}) {
   root.add(roadGrp);
 
   // ==================== 3. SHARED NEIGHBORHOOD ARCHITECTURAL MATERIALS ====================
-  const sharedMats = {
-    plinth: new THREE.MeshStandardMaterial({ color: 0x8b8e89, roughness: 0.94 }),
-    whiteTrim: new THREE.MeshStandardMaterial({ color: 0xf2f2ee, roughness: 0.55 }),
-    chimney: new THREE.MeshStandardMaterial({ color: 0x26292e, roughness: 0.62 }),
-    solar: new THREE.MeshStandardMaterial({ color: 0x161b26, roughness: 0.18, metalness: 0.45 }),
-    neighborWin: new THREE.MeshStandardMaterial({ color: 0x1d2632, emissive: 0xffc978, emissiveIntensity: 0.0, roughness: 0.15, metalness: 0.35 }),
-    hedgeGreen: new THREE.MeshStandardMaterial({ color: 0x3b4d22, roughness: 0.95 }),
-    hedgeCopper: new THREE.MeshStandardMaterial({ color: 0x5c3024, roughness: 0.95 }),
-    woodFence: new THREE.MeshStandardMaterial({ color: 0x6f583e, roughness: 0.92 }),
-  };
   const eveningWinMats = [];
+  const t1WinA = new THREE.MeshStandardMaterial({ color: 0x1d2632, emissive: 0xffc978, emissiveIntensity: 0.0, roughness: 0.15, metalness: 0.35 });
+  const t1WinB = new THREE.MeshStandardMaterial({ color: 0x1d2632, emissive: 0xffc978, emissiveIntensity: 0.0, roughness: 0.15, metalness: 0.35 });
+  eveningWinMats.push(t1WinA, t1WinB);
+  let t1WinIdx = 0;
+
+  const sharedMats = {
+    plinth: new THREE.MeshLambertMaterial({ color: 0x8b8e89 }),
+    whiteTrim: new THREE.MeshStandardMaterial({ color: 0xf2f2ee, roughness: 0.55 }),
+    chimney: new THREE.MeshLambertMaterial({ color: 0x26292e }),
+    solar: new THREE.MeshStandardMaterial({ color: 0x161b26, roughness: 0.18, metalness: 0.45 }),
+    neighborWin: t1WinA,
+    getSharedWinMat: () => ((t1WinIdx++ % 3 !== 1) ? t1WinA : t1WinB),
+    hedgeGreen: new THREE.MeshLambertMaterial({ color: 0x3b4d22 }),
+    hedgeCopper: new THREE.MeshLambertMaterial({ color: 0x5c3024 }),
+    woodFence: new THREE.MeshLambertMaterial({ color: 0x6f583e }),
+  };
 
   // ==================== 4. TIER-1 CALIBRATED MULTI-WING NEIGHBOR VILLAS (34 HOUSES LOCKED TO LIDAR!) ====================
   const tier1Grp = new THREE.Group();
@@ -1074,17 +1079,22 @@ export async function buildNeighborhoodScene({ GARDEN } = {}) {
 
   tier1Specs.forEach((spec) => {
     collectSpecFootprints(spec, tier1Footprints);
-    tier1Grp.add(createTier1House(spec, sampleY, sharedMats, eveningWinMats));
+    const house = createTier1House(spec, sampleY, sharedMats, eveningWinMats);
+    // Outer Tier-1 houses sit outside Villa #45's +-21 m sun shadow frustum -> skip shadow casting!
+    if (Math.abs(spec.x) > 25 || Math.abs(spec.z) > 25) {
+      house.traverse((o) => { if (o.isMesh) o.castShadow = false; });
+    }
+    tier1Grp.add(house);
   });
   root.add(tier1Grp);
 
-  // ==================== 5. TIER-2 AUTO-PLACED LIDAR HOUSES (OUTER RING, TRUE GABLE/HIP/FLAT ROOFS!) ====================
+  // ==================== 5. TIER-2 AUTO-PLACED LIDAR HOUSES (OUTER RING, LAMBERT FAST SHADING!) ====================
   const tier2Grp = new THREE.Group();
   tier2Grp.name = 'Neighborhood_Tier2_LiDARBlocks';
   const t2WallPalette = [0xe8e5dc, 0xd8dce0, 0xdfd1a6, 0x8d352e, 0xcac2b4, 0x76828e];
   const t2RoofPalette = [0x26292e, 0x2c2f34, 0x3a322e, 0xb8522c, 0x453b35];
-  const t2WallMats = t2WallPalette.map((hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.88, envMapIntensity: 0.35 }));
-  const t2RoofMats = t2RoofPalette.map((hex) => new THREE.MeshStandardMaterial({ color: hex, roughness: 0.72, envMapIntensity: 0.42 }));
+  const t2WallMats = t2WallPalette.map((hex) => new THREE.MeshLambertMaterial({ color: hex }));
+  const t2RoofMats = t2RoofPalette.map((hex) => new THREE.MeshLambertMaterial({ color: hex }));
 
   const nearAnyRoad = (px, pz, pad) => roadDefs.some((rd) => distPointToPolyline(px, pz, rd.pts) < rd.width / 2 + pad);
 
@@ -1147,20 +1157,20 @@ export async function buildNeighborhoodScene({ GARDEN } = {}) {
   const dummy = new THREE.Object3D();
   const col = new THREE.Color();
 
-  // 6a. Scots Pine & Nordic Spruce Conifers
+  // 6a. Scots Pine & Nordic Spruce Conifers (Lambert shading = 3-4x faster fragment cost on 900+ trees!)
   if (conifers.length > 0) {
     const trunkGeo = new THREE.CylinderGeometry(0.14, 0.24, 1.0, 6);
-    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4b3828, roughness: 0.96 });
+    const trunkMat = new THREE.MeshLambertMaterial({ color: 0x4b3828 });
     const conTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, conifers.length);
     conTrunks.name = 'LiDAR_ConiferTrunks';
 
     const tierGeo = new THREE.ConeGeometry(1.0, 1.28, 7);
-    const conCrownMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.94, envMapIntensity: 0.32 });
+    const conCrownMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
     const tiers = 3;
     const conCrowns = new THREE.InstancedMesh(tierGeo, conCrownMat, conifers.length * tiers);
     conCrowns.name = 'LiDAR_ConiferCrowns';
     conCrowns.castShadow = false;
-    conCrowns.receiveShadow = true;
+    conCrowns.receiveShadow = false;
 
     let ti = 0;
     for (let i = 0; i < conifers.length; i++) {
@@ -1200,12 +1210,12 @@ export async function buildNeighborhoodScene({ GARDEN } = {}) {
   // 6b. Winter Birch & Deciduous Trees
   if (deciduous.length > 0) {
     const bTrunkGeo = new THREE.CylinderGeometry(0.09, 0.18, 1.0, 6);
-    const bTrunkMat = new THREE.MeshStandardMaterial({ color: 0xbcb8ae, roughness: 0.92 });
+    const bTrunkMat = new THREE.MeshLambertMaterial({ color: 0xbcb8ae });
     const decTrunks = new THREE.InstancedMesh(bTrunkGeo, bTrunkMat, deciduous.length);
     decTrunks.name = 'LiDAR_DeciduousTrunks';
 
     const bCrownGeo = new THREE.DodecahedronGeometry(1.0, 1);
-    const bCrownMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.96, envMapIntensity: 0.28 });
+    const bCrownMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
     const decCrowns = new THREE.InstancedMesh(bCrownGeo, bCrownMat, deciduous.length);
     decCrowns.name = 'LiDAR_DeciduousCrowns';
 
@@ -1241,7 +1251,7 @@ export async function buildNeighborhoodScene({ GARDEN } = {}) {
   landmarkGrp.name = 'Neighborhood_Landmarks_RocksAndPlayground';
 
   const rockGeo = new THREE.DodecahedronGeometry(1.0, 1);
-  const rockMat = new THREE.MeshStandardMaterial({ color: 0x6b7068, roughness: 0.96, envMapIntensity: 0.30 });
+  const rockMat = new THREE.MeshLambertMaterial({ color: 0x6b7068 });
   const outcropSpecs = [
     [62, -45, 7.5, 0.95, 5.2, 0.3],
     [76, -32, 9.0, 1.15, 6.0, 0.8],
@@ -1292,6 +1302,14 @@ export async function buildNeighborhoodScene({ GARDEN } = {}) {
   landmarkGrp.add(pgGrp);
   root.add(landmarkGrp);
 
+  // ==================== 8. STATIC DRAW-CALL BATCHING (~2,000 -> ~50 DRAW CALLS!) ====================
+  const protectedMats = new Set([lampHeadMat, ...eveningWinMats, ...(directNeighbors.protectedMaterials || [])]);
+  const batchStats = optimizeSceneHierarchy(root, {
+    boundaries: [terrainGrp, roadGrp, directNeighbors.group, tier1Grp, tier2Grp, landmarkGrp],
+    skip: [terrainGrp, forestGrp],
+    protectedMaterials: protectedMats,
+  });
+
   return {
     root,
     sampleY,
@@ -1299,12 +1317,14 @@ export async function buildNeighborhoodScene({ GARDEN } = {}) {
       tier1Count: tier1Specs.length + directNeighbors.count,
       tier2Count: t2Count,
       treeCount: conifers.length + deciduous.length,
+      batchedFrom: batchStats.before,
+      batchedTo: batchStats.after,
     },
     setEveningStrength(s) {
       lampHeadMat.emissiveIntensity = 0.25 + s * 2.2;
       directNeighbors.setEveningStrength(s);
       eveningWinMats.forEach((m, i) => {
-        const lit = (i % 3 !== 1) ? 1.0 : 0.35;
+        const lit = (i % 2 === 0) ? 1.0 : 0.35;
         m.emissiveIntensity = s * 0.95 * lit;
       });
     },

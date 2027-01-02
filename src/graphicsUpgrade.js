@@ -203,7 +203,7 @@ const SKY_FRAG = `
     float v = 0.0;
     float a = 0.5;
     mat2 rot = mat2(0.80, -0.60, 0.60, 0.80);
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 3; i++) {
       v += a * vnoise(p);
       p = rot * p * 2.04 + vec2(13.1, 7.7);
       a *= 0.5;
@@ -353,7 +353,7 @@ export function createSkyAndEnvironment(scene, renderer) {
     depthWrite: false,
     fog: false,
   });
-  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(960, 40, 24), skyMat);
+  const skyDome = new THREE.Mesh(new THREE.SphereGeometry(960, 28, 16), skyMat);
   skyDome.name = 'Procedural_Nordic_SkyDome';
   skyDome.renderOrder = -10;
   scene.add(skyDome);
@@ -420,8 +420,8 @@ function buildGrassTuftGeometry() {
   let vOff = 0;
 
   const bladeAngles = [0.0, 2.094, 4.189];
-  const bladeHeights = [0.092, 0.078, 0.086];
-  const bladeWidths = [0.019, 0.017, 0.018];
+  const bladeHeights = [0.094, 0.080, 0.088];
+  const bladeWidths = [0.023, 0.020, 0.021];
   const bladeLeans = [0.024, 0.028, 0.022];
 
   for (let b = 0; b < 3; b++) {
@@ -467,7 +467,8 @@ function buildGrassTuftGeometry() {
   return geo;
 }
 
-export function createInstancedGrassField({ GARDEN, EXTERIOR, NORTH, HOUSE, count = 32000 }) {
+export function createInstancedGrassField({ GARDEN, EXTERIOR, NORTH, HOUSE, getLotGroundY = null, count = 18000 }) {
+  const sampleGroundY = getLotGroundY || (() => GARDEN.groundY);
   const geo = buildGrassTuftGeometry();
   const windUniform = { value: 0 };
 
@@ -525,8 +526,9 @@ export function createInstancedGrassField({ GARDEN, EXTERIOR, NORTH, HOUSE, coun
     // Inside perimeter Thuja hedges
     if (x < GARDEN.xWest + 0.52 || x > GARDEN.xEast - 0.88) return false;
     if (z < GARDEN.zNorth + 0.52 || z > GARDEN.zSouth - 0.52) return false;
-    // Clear of low reddish front hedge along East street edge
+    // Clear of low reddish front hedge along East street edge & curved SE corner!
     if (x > GARDEN.xEast - 1.05 && z > -1.90) return false;
+    if (x > 5.8 && z > 12.4 && ((x - 5.8) / 3.9) ** 2 + ((z - 12.4) / 4.8) ** 2 > 0.88) return false;
     // Clear of Main House + foundation gravel splash strip
     if (x > EXTERIOR.xHouseW - 0.36 && x < EXTERIOR.xHouseE + 0.36 && z > EXTERIOR.zHouseN - 0.25 && z < EXTERIOR.zHouseS + 0.36) return false;
     // Clear of Front Porch #45 & wooden front steps
@@ -534,17 +536,17 @@ export function createInstancedGrassField({ GARDEN, EXTERIOR, NORTH, HOUSE, coun
     // Clear of Attached Garage & Utility Corridor
     if (x > EXTERIOR.xGarW - 0.30 && x < EXTERIOR.xGarE + 0.18 && z > EXTERIOR.zGarN - 0.28 && z < NORTH.zKitN + 0.12) return false;
     // Clear of NW Garage stepping stones & rain barrel
-    if (x > -6.82 && x < -5.58 && z > -13.72 && z < -11.60) return false;
-    // Clear of Covered Firewood Carport pavers
-    if (x > EXTERIOR.xCarportW - 0.38 && x < EXTERIOR.xGarW + 0.10 && z > EXTERIOR.zCarportN - 0.38 && z < NORTH.zKitN + 0.10) return false;
-    // Clear of Brick Sunroom + Wrap-Around Stepped Wooden Deck + Stone Flagstone Border
+    if (x > EXTERIOR.xGarW - 0.82 && x < EXTERIOR.xGarW + 0.42 && z > EXTERIOR.zGarN - 0.55 && z < EXTERIOR.zGarN + 1.65) return false;
+    // Clear of Vedskjul (behind Garage) concrete pavers
+    if (x > EXTERIOR.xCarportW - 0.45 && x < EXTERIOR.xGarW + 0.28 && z > EXTERIOR.zCarportN - 0.45 && z < NORTH.zKitN + 0.20) return false;
+    // Clear of Uterum + Wrap-Around Stepped Altan + Stone Flagstone Border
     if (x > NORTH.xSunW - 0.92 && x < HOUSE.xMin - HOUSE.extT + 0.10 && z > NORTH.zKitN - 0.10 && z < NORTH.zDeckS + 0.92) return false;
-    // Clear of Asphalt Driveway (North & South bays) & Mossy Front Porch Walkway
-    if (x > EXTERIOR.xGarE - 0.05 && z > -13.34 && z < -8.08) return false;
-    if (x > 4.44 && z > -8.85 && z < -1.70) return false;
+    // Clear of Sloped Asphalt Driveway (North & South bays) & Mossy Front Porch Walkway
+    if (x > EXTERIOR.xGarE - 0.25 && z > EXTERIOR.zGarN - 0.18 && z < EXTERIOR.zHouseN + 0.15) return false;
+    if (x > 4.44 && z > EXTERIOR.zHouseN - 0.72 && z < EXTERIOR.porchZ1 + 0.14) return false;
     // Clear of Kitchen North L-shaped flowerbed & Trash Bin Rack
-    if (x > 1.50 && x < 5.30 && z > -8.86 && z < -8.05) return false;
-    if (x > 7.52 && x < 9.42 && z > -14.22 && z < -13.05) return false;
+    if (x > 1.50 && x < 5.32 && z > EXTERIOR.zHouseN - 0.72 && z < EXTERIOR.zHouseN + 0.10) return false;
+    if (x > 7.52 && x < 9.42 && z > EXTERIOR.zGarN - 1.02 && z < EXTERIOR.zGarN + 0.15) return false;
     // Clear of NW Greenhouse + West paver path + Weed-Mat Bed + Compost Platform
     if (x > -14.12 && x < -9.30 && z > -16.36 && z < -13.00) return false;
     if (x > -14.08 && x < -11.62 && z > -13.18 && z < -11.46) return false;
@@ -552,14 +554,14 @@ export function createInstancedGrassField({ GARDEN, EXTERIOR, NORTH, HOUSE, coun
     if ((x + 8.90) ** 2 + (z + 15.30) ** 2 < 0.56 ** 2) return false;
     if (((x + 12.58) / 0.74) ** 2 + ((z + 10.35) / 0.58) ** 2 < 1.0) return false;
     if ((x - 6.95) ** 2 + (z + 14.20) ** 2 < 0.30 ** 2) return false;
-    if ((x - 4.92) ** 2 + (z + 1.58) ** 2 < 0.44 ** 2) return false;
+    if ((x - 4.94) ** 2 + (z - (EXTERIOR.porchZ1 + 0.27)) ** 2 < 0.44 ** 2) return false;
     // Clear of East Front Lawn Oval Shrub Island
     if (((x - 7.22) / 1.04) ** 2 + ((z - 1.05) / 1.46) ** 2 < 1.0) return false;
-    // Clear of all 3 Tree soil rings & South gable trellis beds
-    if ((x - 2.15) ** 2 + (z - 9.85) ** 2 < 0.68 ** 2) return false;
-    if ((x + 9.60) ** 2 + (z - 7.80) ** 2 < 0.54 ** 2) return false;
-    if ((x + 10.85) ** 2 + (z - 3.70) ** 2 < 0.50 ** 2) return false;
-    if (z > EXTERIOR.zHouseS - 0.05 && z < EXTERIOR.zHouseS + 0.50 && (Math.abs(x + 1.65) < 0.58 || Math.abs(x - 2.25) < 0.58)) return false;
+    // Clear of all 3 Tree soil rings & South gable trellis beds (exact LiDAR tree cluster centers!)
+    if ((x + 0.54) ** 2 + (z - 13.70) ** 2 < 0.72 ** 2) return false;
+    if ((x + 9.50) ** 2 + (z - 15.15) ** 2 < 0.56 ** 2) return false;
+    if ((x + 11.65) ** 2 + (z - 10.77) ** 2 < 0.50 ** 2) return false;
+    if (z > EXTERIOR.zHouseS - 0.05 && z < EXTERIOR.zHouseS + 0.50 && (Math.abs(x - (EXTERIOR.ridgeX - 2.05)) < 0.58 || Math.abs(x - (EXTERIOR.ridgeX + 2.05)) < 0.58)) return false;
     return true;
   }
 
@@ -588,7 +590,7 @@ export function createInstancedGrassField({ GARDEN, EXTERIOR, NORTH, HOUSE, coun
     const clump = Math.sin(x * 0.45 + Math.cos(z * 0.38) * 1.4) * 0.5 + 0.5;
     const sXZ = 0.85 + rand() * 0.65;
     const sY = 0.72 + clump * 0.42 + rand() * 0.38;
-    dummy.position.set(x, GARDEN.groundY - 0.004, z);
+    dummy.position.set(x, sampleGroundY(x, z) - 0.004, z);
     dummy.rotation.set((rand() - 0.5) * 0.14, rand() * Math.PI * 2, (rand() - 0.5) * 0.14);
     dummy.scale.set(sXZ, sY, sXZ);
     dummy.updateMatrix();
@@ -607,10 +609,26 @@ export function createInstancedGrassField({ GARDEN, EXTERIOR, NORTH, HOUSE, coun
   mesh.instanceMatrix.needsUpdate = true;
   if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
 
+  const maxCount = validPts.length;
   return {
     mesh,
+    maxCount,
+    setDistanceLOD(dist, hideIndoors = false) {
+      if (hideIndoors || dist >= 64) {
+        mesh.count = 0;
+        return 0;
+      }
+      if (dist <= 22) {
+        mesh.count = maxCount;
+        return maxCount;
+      }
+      const t = 1 - (dist - 22) / 42;
+      const c = Math.max(0, Math.round(maxCount * t * t));
+      mesh.count = c;
+      return c;
+    },
     update(dt) {
-      windUniform.value += dt;
+      if (mesh.count > 0) windUniform.value += dt;
     },
   };
 }
@@ -638,11 +656,12 @@ function createRadialShadowTexture() {
   return tex;
 }
 
-export function createAtmosphereAndFoliagePolish({ GARDEN }) {
+export function createAtmosphereAndFoliagePolish({ GARDEN, getLotGroundY = null }) {
+  const sampleGroundY = getLotGroundY || (() => GARDEN.groundY);
   const group = new THREE.Group();
   group.name = 'Graphics_Atmosphere_AO_And_Horizon';
 
-  // 4a. Soft Ground Contact Ambient Occlusion beneath both parked vehicles!
+  // 4a. Soft Ground Contact Ambient Occlusion beneath both parked vehicles (pitched to sloped driveway!)
   const aoTex = createRadialShadowTexture();
   const aoMat = new THREE.MeshBasicMaterial({
     map: aoTex,
@@ -651,18 +670,23 @@ export function createAtmosphereAndFoliagePolish({ GARDEN }) {
     opacity: 0.78,
   });
   [
-    { x: 3.85, z: -11.05, w: 5.25, d: 2.25, rot: Math.PI, name: 'AO_IONIQ6' },
-    { x: 7.25, z: -5.28, w: 4.35, d: 2.08, rot: Math.PI - 0.08, name: 'AO_CitroenC3' },
+    { x: 3.68, z: -11.35, w: 5.25, d: 2.25, rot: Math.PI, name: 'AO_IONIQ6' },
+    { x: 7.28, z: -5.28, w: 4.35, d: 2.08, rot: Math.PI - 0.08, name: 'AO_CitroenC3' },
   ].forEach((c) => {
     const p = new THREE.Mesh(new THREE.PlaneGeometry(c.w, c.d), aoMat);
     p.name = c.name;
-    p.rotation.x = -Math.PI / 2;
-    p.rotation.z = -c.rot;
-    p.position.set(c.x, GARDEN.groundY + 0.029, c.z);
+    const yC = sampleGroundY(c.x, c.z);
+    const yF = sampleGroundY(c.x + Math.cos(c.rot) * 1.4, c.z - Math.sin(c.rot) * 1.4);
+    const yR = sampleGroundY(c.x - Math.cos(c.rot) * 1.4, c.z + Math.sin(c.rot) * 1.4);
+    const slopePitch = Math.atan2(yF - yR, 2.8);
+    p.rotation.order = 'YXZ';
+    p.rotation.set(-Math.PI / 2, c.rot, 0);
+    p.rotateOnWorldAxis(new THREE.Vector3(0, 0, 1), -slopePitch);
+    p.position.set(c.x, yC + 0.033, c.z);
     group.add(p);
   });
 
-  // 4b. Fine organic leafy needle sprigs breaking up the clipped Thuja & Reddish Hedge edges (true sRGB matched!)
+  // 4b. Fine organic leafy needle sprigs breaking up the clipped Thuja & Reddish Hedge edges (conforms to sloped terrain!)
   const rand = gfxRand(409);
   const sprigGeo = buildGrassTuftGeometry();
   const greenLeafMat = new THREE.MeshStandardMaterial({
@@ -673,19 +697,19 @@ export function createAtmosphereAndFoliagePolish({ GARDEN }) {
   for (let i = 0; i < 420; i++) {
     const x = GARDEN.xWest + rand() * (GARDEN.xEast - 0.35 - GARDEN.xWest);
     const z = GARDEN.zNorth + (rand() - 0.5) * 0.54;
-    const y = GARDEN.groundY + 1.98 + rand() * 0.08;
+    const y = sampleGroundY(x, z) + 1.98 + rand() * 0.08;
     greenTufts.push([x, y, z, 1.3 + rand() * 0.9]);
   }
   for (let i = 0; i < 460; i++) {
     const x = GARDEN.xWest + (rand() - 0.5) * 0.54;
     const z = GARDEN.zNorth + rand() * (GARDEN.zSouth - GARDEN.zNorth);
-    const y = GARDEN.groundY + 1.98 + rand() * 0.08;
+    const y = sampleGroundY(x, z) + 1.98 + rand() * 0.08;
     greenTufts.push([x, y, z, 1.3 + rand() * 0.9]);
   }
-  for (let i = 0; i < 380; i++) {
-    const x = GARDEN.xWest + rand() * (8.95 - GARDEN.xWest);
+  for (let i = 0; i < 420; i++) {
+    const x = GARDEN.xWest + rand() * (6.40 - GARDEN.xWest);
     const z = GARDEN.zSouth + (rand() - 0.5) * 0.54;
-    const y = GARDEN.groundY + 1.98 + rand() * 0.08;
+    const y = sampleGroundY(x, z) + 1.98 + rand() * 0.08;
     greenTufts.push([x, y, z, 1.3 + rand() * 0.9]);
   }
 
@@ -713,13 +737,20 @@ export function createAtmosphereAndFoliagePolish({ GARDEN }) {
   const redLeafMat = new THREE.MeshStandardMaterial({
     color: 0xffffff, roughness: 0.94, side: THREE.DoubleSide, envMapIntensity: 0.45,
   });
-  const redCount = 320;
+  const redCount = 340;
   const redFuzz = new THREE.InstancedMesh(sprigGeo, redLeafMat, redCount);
   redFuzz.name = 'RedHedge_OrganicLeafSprigs';
   for (let i = 0; i < redCount; i++) {
-    const x = GARDEN.xEast - 0.52 + (rand() - 0.5) * 0.44;
-    const z = -1.55 + rand() * 13.10;
-    const y = GARDEN.groundY + 0.50 + rand() * 0.10;
+    let x, z;
+    if (i < 270) {
+      x = GARDEN.xEast - 0.52 + (rand() - 0.5) * 0.44;
+      z = -1.55 + rand() * 14.15;
+    } else {
+      const a = rand() * (Math.PI / 2);
+      x = 6.45 + Math.cos(a) * 3.22 + (rand() - 0.5) * 0.36;
+      z = 12.60 + Math.sin(a) * 4.55 + (rand() - 0.5) * 0.36;
+    }
+    const y = sampleGroundY(x, z) + 0.50 + rand() * 0.10;
     const s = 1.15 + rand() * 0.9;
     dummy.position.set(x, y, z);
     dummy.rotation.set((rand() - 0.5) * 0.4, rand() * 6.28, (rand() - 0.5) * 0.4);
@@ -829,23 +860,26 @@ export function createExteriorEveningLights(scene, { GARDEN, EXTERIOR, NORTH }) 
 
   // 2. Porch #45 warm entrance wall lantern spilling cozy amber light onto steps & door
   const porchGlow = new THREE.PointLight(0xffcf82, 0, 8.5, 1.5);
-  porchGlow.position.set(EXTERIOR.xHouseE + 0.42, 2.02, -3.55);
+  porchGlow.position.set(EXTERIOR.xHouseE + 0.42, 2.02, (EXTERIOR.porchZ0 + EXTERIOR.porchZ1) / 2 - 0.55);
 
   // 3. Utility Back Door warm driveway wall lantern illuminating IONIQ 6 & garage entrance
   const utilGlow = new THREE.PointLight(0xffd28c, 0, 9.5, 1.45);
-  utilGlow.position.set(EXTERIOR.xGarE + 0.40, 2.02, -9.66);
+  utilGlow.position.set(EXTERIOR.xGarE + 0.40, 2.02, -9.84);
 
   // 4. Stepped Wooden Deck warm riser-LED subtle ambient bounce
   const deckGlow = new THREE.PointLight(0xffd999, 0, 7.5, 1.6);
   deckGlow.position.set(NORTH.xSunW - 0.15, 0.35, -2.40);
 
   grp.add(streetPool, porchGlow, utilGlow, deckGlow);
+  grp.visible = false; // Disabled in Daylight/Studio so 4 PointLights aren't evaluated per pixel!
   scene.add(grp);
 
   return {
     group: grp,
     setEveningStrength(s) {
       // s = 0 in daylight, ~0.25 in golden hour, 1.0 in evening
+      const on = s > 0.001;
+      grp.visible = on;
       streetPool.intensity = s * 14.0;
       porchGlow.intensity = s * 4.8;
       utilGlow.intensity = s * 5.2;

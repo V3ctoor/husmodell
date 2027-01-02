@@ -15,15 +15,138 @@ import { HOUSE } from './mainFloorBuilder.js';
 import { NORTH } from './northWingBuilder.js';
 import { EXTERIOR } from './exteriorRoofAndGarageBuilder.js';
 
-// Photogrammetry-Calibrated Property & Garden Boundaries (meters, ~713 m2 Swedish Villa Plot!)
+// LiDAR & Photogrammetry-Calibrated Property & Garden Boundaries (meters, ~870 m2 Swedish Villa Plot!)
+// Real Lantmäteriet 1 m DTM datum: Y = 0.00 m is Main House interior floor (~53.32 m ASL).
 export const GARDEN = {
-  xWest: -14.40,  // West perimeter green Thuja hedge
-  xEast: 10.20,   // East street curb boundary (Width = 24.60 m)
+  xWest: -15.60,  // West perimeter green Thuja hedge (LiDAR-calibrated)
+  xEast: 10.20,   // East street curb boundary (Width = 25.80 m)
   xStreetEnd: 14.80,
-  zNorth: -16.80, // North perimeter green Thuja hedge
-  zSouth: 12.20,  // South perimeter green Thuja hedge (Length = 29.00 m)
-  groundY: -0.14, // Lawn level flush beneath foundation plinth
+  zNorth: -17.20, // North perimeter green Thuja hedge (LiDAR-calibrated)
+  zSouth: 17.20,  // South perimeter green Thuja hedge along South cross-street (Length = 34.40 m!)
+  groundY: -0.35, // Base West/South lawn level (35 cm below Main Floor -> 33 cm tall Wooden Deck!)
 };
+
+function smooth01(a, b, v) {
+  const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+}
+
+// Single-source-of-truth real Lantmäteriet 1 m DTM + LiDAR ground elevation across Villa #45's lot & East Street!
+// Matches real DTM/LiDAR checkpoints to ±2 cm:
+//  - Garage door (0.80, -11.35): -0.12 m -> slopes 47 cm down to East Street Curb (-0.59 m)!
+//  - Porch steps foot (6.35, -2.94): -0.34 m -> slopes 20 cm down to East Street Curb (-0.54 m)!
+//  - West & South lawn + Deck flagstones: -0.35 m (33 cm tall 2-step Wooden Deck!)
+//  - NW Carport / Greenhouse: smoothly rises to -0.22..-0.26 m!
+export function getLotGroundY(x, z) {
+  const tStreetN = smooth01(-13.0, -3.0, z);
+  const tStreetS = smooth01(-4.0, 8.5, z);
+  const yStreet = -0.59 + 0.05 * tStreetN + 0.15 * tStreetS;
+
+  if (x >= GARDEN.xEast) return yStreet;
+
+  // North Driveway & Garage pad (Z <= -8.06): 5.0% downhill slope from Garage door (-0.12 m) to Street Curb (-0.59 m)!
+  // Drops cleanly to -0.23..-0.25 m behind Garage West wall (X <= -6.50) so Vedskjul pavers (-0.21 m) sit cleanly above grade!
+  const yPadN = -0.12 - 0.11 * smooth01(-4.2, -6.5, x) - 0.03 * smooth01(-8.5, -11.5, x);
+  const yDriveN = (x <= EXTERIOR.xGarE)
+    ? yPadN
+    : -0.12 + (yStreet - (-0.12)) * Math.max(0, Math.min(1, (x - EXTERIOR.xGarE) / (GARDEN.xEast - EXTERIOR.xGarE)));
+
+  // West / South lawn & Porch front walkway zone (Z >= -4.0)
+  const yWestSouthBase = -0.35;
+  const xSlopeStart = (z >= EXTERIOR.porchZ0 - 0.2 && z <= EXTERIOR.porchZ1 + 0.2) ? 6.25 : EXTERIOR.xHouseE;
+  const ySlopeBase = (z >= EXTERIOR.porchZ0 - 0.2 && z <= EXTERIOR.porchZ1 + 0.2) ? -0.34 : -0.35;
+  const ySouthZone = (x <= xSlopeStart)
+    ? yWestSouthBase
+    : ySlopeBase + (yStreet - ySlopeBase) * Math.max(0, Math.min(1, (x - xSlopeStart) / (GARDEN.xEast - xSlopeStart)));
+
+  if (x > EXTERIOR.xHouseE) {
+    const wS = smooth01(-8.2, -3.8, z);
+    return yDriveN * (1 - wS) + ySouthZone * wS;
+  }
+  if (x > EXTERIOR.xGarE) {
+    const wS = smooth01(-8.2, -7.2, z);
+    return yDriveN * (1 - wS) + ySouthZone * wS;
+  }
+  const wN = smooth01(-7.8, -11.5, z);
+  return yWestSouthBase * (1 - wN) + yPadN * wN;
+}
+
+// Helper: build a smooth subdivided terrain-hugging surface slab (lawn, sloped driveway, mossy walkway, street!)
+function buildTerrainSlopedSurface({
+  x0, x1, z0, z1, segX = 12, segZ = 12, yLift = 0, skirtDepth = 0.14,
+  uvMode = 'meter', uvScaleX = 4.0, uvScaleZ = 4.0, mat, name, clipFn = null, depressFn = null,
+}) {
+  const cols = segX + 1;
+  const rows = segZ + 1;
+  const positions = [];
+  const uvs = [];
+  const indices = [];
+
+  for (let iz = 0; iz < rows; iz++) {
+    const vz = iz / segZ;
+    const z = z0 + vz * (z1 - z0);
+    for (let ix = 0; ix < cols; ix++) {
+      const vx = ix / segX;
+      const x = x0 + vx * (x1 - x0);
+      const y = getLotGroundY(x, z) + yLift + (depressFn ? depressFn(x, z) : 0);
+      positions.push(x, y, z);
+      if (uvMode === 'unit') {
+        uvs.push(vx, vz);
+      } else {
+        uvs.push((x - x0) / uvScaleX, (z - z0) / uvScaleZ);
+      }
+    }
+  }
+
+  for (let iz = 0; iz < segZ; iz++) {
+    for (let ix = 0; ix < segX; ix++) {
+      const cx = x0 + ((ix + 0.5) / segX) * (x1 - x0);
+      const cz = z0 + ((iz + 0.5) / segZ) * (z1 - z0);
+      if (clipFn && !clipFn(cx, cz)) continue;
+      const a = iz * cols + ix;
+      const b = a + 1;
+      const c = a + cols;
+      const d = c + 1;
+      indices.push(a, c, b, b, c, d);
+    }
+  }
+
+  // Optional crisp perimeter skirt around rectangular slabs (driveway / walkway edges)
+  if (skirtDepth > 0 && !clipFn) {
+    const addEdge = (getIdx, count, reverse) => {
+      const baseV = positions.length / 3;
+      for (let i = 0; i < count; i++) {
+        const idx = getIdx(i);
+        const px = positions[idx * 3];
+        const py = positions[idx * 3 + 1];
+        const pz = positions[idx * 3 + 2];
+        positions.push(px, py, pz, px, py - skirtDepth, pz);
+        uvs.push(i / Math.max(1, count - 1), 0, i / Math.max(1, count - 1), 1);
+      }
+      for (let i = 0; i < count - 1; i++) {
+        const v0 = baseV + i * 2;
+        const v1 = v0 + 1;
+        const v2 = v0 + 2;
+        const v3 = v0 + 3;
+        if (reverse) indices.push(v0, v2, v1, v1, v2, v3);
+        else indices.push(v0, v1, v2, v1, v3, v2);
+      }
+    };
+    addEdge((i) => i, cols, false);
+    addEdge((i) => segZ * cols + i, cols, true);
+    addEdge((i) => i * cols, rows, true);
+    addEdge((i) => i * cols + segX, rows, false);
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
+  geo.computeVertexNormals();
+  const mesh = makeMesh(geo, mat, name);
+  mesh.castShadow = false;
+  return mesh;
+}
 
 function makeMesh(geo, mat, name = '') {
   const m = new THREE.Mesh(geo, mat);
@@ -45,27 +168,37 @@ function gardenRand(seed) {
   };
 }
 
-// Helper: tapered trapezoid clipped Swedish Thuja privacy hedge with world-space UVs
-function createTaperedHedge({ length, baseW = 0.86, topW = 0.56, height = 2.04, axis = 'x', mat, name }) {
+// Helper: tapered trapezoid clipped Swedish Thuja privacy hedge conforming cleanly to sloped terrain!
+function createTaperedHedge({ length, baseW = 0.86, topW = 0.56, height = 2.04, axis = 'x', cx = 0, cz = 0, rotY = 0, mat, name }) {
   const shape = new THREE.Shape();
-  shape.moveTo(-baseW / 2, 0);
-  shape.lineTo(baseW / 2, 0);
+  shape.moveTo(-baseW / 2, -0.12); // embed 12 cm below ground so sloped edge never floats
+  shape.lineTo(baseW / 2, -0.12);
   shape.lineTo(topW / 2 + 0.04, height - 0.14);
   shape.lineTo(topW / 2 - 0.04, height);
   shape.lineTo(-topW / 2 + 0.04, height);
   shape.lineTo(-topW / 2 - 0.04, height - 0.14);
   shape.closePath();
 
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: length, bevelEnabled: false });
+  const steps = Math.max(4, Math.ceil(length / 1.5));
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: length, steps, bevelEnabled: false });
   geo.translate(0, 0, -length / 2);
+  if (axis === 'x') geo.rotateY(Math.PI / 2);
+  if (rotY !== 0) geo.rotateY(rotY);
+
+  const pos = geo.attributes.position;
   const uv = geo.attributes.uv;
-  for (let i = 0; i < uv.count; i++) {
+  for (let i = 0; i < pos.count; i++) {
+    const wx = pos.getX(i) + cx;
+    const wz = pos.getZ(i) + cz;
+    pos.setY(i, pos.getY(i) + getLotGroundY(wx, wz));
     uv.setXY(i, uv.getX(i) * 0.42, uv.getY(i) * 0.45);
   }
+  pos.needsUpdate = true;
   uv.needsUpdate = true;
+  geo.computeVertexNormals();
 
   const mesh = makeMesh(geo, mat, name);
-  if (axis === 'x') mesh.rotation.y = Math.PI / 2;
+  mesh.position.set(cx, 0, cz);
   return mesh;
 }
 
@@ -100,7 +233,7 @@ function createOrganicShrub({ rx = 0.55, ry = 0.48, rz = 0.55, mat, seed = 11, n
 function createTwigCluster({ x, z, rx = 0.55, rz = 0.42, count = 24, minH = 0.72, maxH = 1.18, splay = 0.22, soilMat, caneMat, leafMat = null, seed = 41, name }) {
   const g = new THREE.Group();
   g.name = name;
-  g.position.set(x, GARDEN.groundY, z);
+  g.position.set(x, getLotGroundY(x, z), z);
   const rand = gardenRand(seed);
 
   // Dark mulched soil patch underneath
@@ -142,7 +275,7 @@ function createTwigCluster({ x, z, rx = 0.55, rz = 0.42, count = 24, minH = 0.72
 function createWinterTree({ x, z, height = 5.8, spread = 2.6, trunkR = 0.16, style = 'deciduous', barkMat, soilMat, stakeMat = null, seed = 77, name }) {
   const g = new THREE.Group();
   g.name = name;
-  g.position.set(x, GARDEN.groundY, z);
+  g.position.set(x, getLotGroundY(x, z), z);
   const rand = gardenRand(seed);
 
   // Dark soil ring around trunk base
@@ -302,8 +435,12 @@ function createWinterTree({ x, z, height = 5.8, spread = 2.6, trunkR = 0.16, sty
 function createHyundaiIoniq6(x, z, rotY, mats) {
   const car = new THREE.Group();
   car.name = 'Vehicle_Hyundai_IONIQ6_Red';
-  car.position.set(x, GARDEN.groundY + 0.02, z);
+  const yC = getLotGroundY(x, z);
+  const yFront = getLotGroundY(x + Math.cos(rotY) * 1.48, z - Math.sin(rotY) * 1.48);
+  const yRear = getLotGroundY(x - Math.cos(rotY) * 1.48, z + Math.sin(rotY) * 1.48);
+  car.position.set(x, yC + 0.036, z);
   car.rotation.y = rotY; // Local +X = forward nose!
+  car.rotation.z = Math.atan2(yFront - yRear, 2.96); // Pitch car naturally along sloped driveway!
 
   const L = 4.855, W = 1.88, wheelR = 0.34;
 
@@ -455,8 +592,12 @@ function createHyundaiIoniq6(x, z, rotY, mats) {
 function createCitroenC3(x, z, rotY, mats) {
   const car = new THREE.Group();
   car.name = 'Vehicle_Citroen_C3_White';
-  car.position.set(x, GARDEN.groundY + 0.02, z);
+  const yC = getLotGroundY(x, z);
+  const yFront = getLotGroundY(x + Math.cos(rotY) * 1.27, z - Math.sin(rotY) * 1.27);
+  const yRear = getLotGroundY(x - Math.cos(rotY) * 1.27, z + Math.sin(rotY) * 1.27);
+  car.position.set(x, yC + 0.036, z);
   car.rotation.y = rotY; // Local +X = forward nose!
+  car.rotation.z = Math.atan2(yFront - yRear, 2.54); // Pitch car naturally along sloped driveway!
 
   const W = 1.75, wheelR = 0.31;
 
@@ -605,7 +746,7 @@ export function buildGardenScene() {
     grass: new THREE.MeshStandardMaterial({ name: 'Garden_LawnGrass', map: grassTex, roughness: 0.96 }),
     asphalt: new THREE.MeshStandardMaterial({ name: 'Driveway_Asphalt', map: asphaltTex, roughness: 0.84 }),
     mossyPaver: new THREE.MeshStandardMaterial({ name: 'Porch_MossyStonePavers', map: mossyPaverTex, roughness: 0.88 }),
-    streetAsphalt: new THREE.MeshStandardMaterial({ name: 'Street_RoadSurface', color: 0x4b4e54, roughness: 0.9 }),
+    streetAsphalt: new THREE.MeshStandardMaterial({ name: 'Street_RoadSurface', color: 0x42454c, roughness: 0.88 }),
     curbStone: new THREE.MeshStandardMaterial({ name: 'Street_CurbConcrete', color: 0x9b9d96, roughness: 0.88 }),
     gravelStrip: new THREE.MeshStandardMaterial({ name: 'House_FoundationGravel', color: 0x7d7e78, roughness: 0.95 }),
     paver: new THREE.MeshStandardMaterial({ name: 'Garden_ConcretePavers', map: paverTex, roughness: 0.86 }),
@@ -656,154 +797,236 @@ export function buildGardenScene() {
     wireMesh: new THREE.MeshStandardMaterial({ name: 'Compost_WireMesh', color: 0x363b40, roughness: 0.5, metalness: 0.7 }),
   };
 
-  // ==================== 1. LAWN, DRIVEWAY, MOSSY WALKWAY APRON, FOUNDATION GRAVEL & STREET ====================
+  // ==================== 1. REAL-DTM SLOPED LAWN, DRIVEWAY, MOSSY WALKWAY APRON, FOUNDATION GRAVEL & STREET ====================
   {
-    const gW = GARDEN.xEast - GARDEN.xWest; // 24.60 m
-    const gL = GARDEN.zSouth - GARDEN.zNorth; // 29.00 m
-    const lawn = makeMesh(new THREE.BoxGeometry(gW, 0.12, gL), mats.grass, 'Property_LawnBase');
-    lawn.position.set((GARDEN.xWest + GARDEN.xEast) / 2, GARDEN.groundY - 0.06, (GARDEN.zNorth + GARDEN.zSouth) / 2);
-    lawn.castShadow = false;
+    const gW = GARDEN.xEast - GARDEN.xWest; // 25.80 m
+    const gL = GARDEN.zSouth - GARDEN.zNorth; // 34.40 m
+
+    // Rounded-SE corner curve points (exact SE barberry hedge & street corner)
+    const seEdgePts = [
+      [GARDEN.xEast, 12.60],
+      [9.90, 14.25],
+      [9.14, 15.76],
+      [8.02, 16.86],
+      [6.55, 17.52],
+    ];
+    // Clip check keeping lawn inside rounded SE curve
+    const insideRoundedSE = (px, pz) => {
+      if (px <= 6.55 || pz <= 12.60) return true;
+      const nx = (px - 6.55) / (GARDEN.xEast - 6.55);
+      const nz = (pz - 12.60) / (17.52 - 12.60);
+      return nx * nx + nz * nz <= 1.04;
+    };
+
+    // Depress lawn vertices cleanly by -12 cm underneath buildings, driveway, walkway, altan & vedskjul pavers
+    // so green lawn triangles NEVER poke through the driveway by the garage or the paver yard behind the garage!
+    const lawnUnderHardscape = (px, pz) => {
+      // Main House + Utility + Garage footprint
+      if (px >= EXTERIOR.xHouseW + 0.15 && px <= EXTERIOR.xHouseE - 0.15 && pz >= EXTERIOR.zHouseN + 0.15 && pz <= EXTERIOR.zHouseS - 0.15) return -0.14;
+      if (px >= EXTERIOR.xGarW + 0.10 && px <= EXTERIOR.xGarE + 0.05 && pz >= EXTERIOR.zGarN + 0.10 && pz <= EXTERIOR.zHouseN + 0.15) return -0.14;
+      // Uterum + Altan footprint
+      if (px >= NORTH.xSunW - 0.20 && px <= EXTERIOR.xHouseW + 0.15 && pz >= EXTERIOR.zHouseN + 0.05 && pz <= NORTH.zDeckS + 0.25) return -0.14;
+      // Vedskjul (behind Garage pavers!)
+      if (px >= EXTERIOR.xCarportW - 0.25 && px <= EXTERIOR.xGarW + 0.15 && pz >= EXTERIOR.zCarportN - 0.25 && pz <= EXTERIOR.zHouseN + 0.15) return -0.14;
+      // Sloped Asphalt Driveway (North & South bays) & Mossy Front Walkway
+      if (px >= EXTERIOR.xGarE - 0.15 && px <= GARDEN.xEast + 0.05 && pz >= EXTERIOR.zGarN + 0.20 && pz <= EXTERIOR.zHouseN + 0.10) return -0.14;
+      if (px >= 5.32 && px <= GARDEN.xEast + 0.05 && pz >= EXTERIOR.zHouseN - 0.10 && pz <= EXTERIOR.porchZ0 - 0.08) return -0.14;
+      if (px >= 5.85 && px <= GARDEN.xEast + 0.05 && pz >= EXTERIOR.porchZ0 + 0.08 && pz <= EXTERIOR.porchZ1 - 0.08) return -0.14;
+      return 0;
+    };
+
+    // High-resolution (0.5 m) sloped lawn surface conforming smoothly to real Lantmäteriet 1 m DTM elevation!
+    const lawn = buildTerrainSlopedSurface({
+      x0: GARDEN.xWest, x1: GARDEN.xEast, z0: GARDEN.zNorth, z1: 17.52,
+      segX: 52, segZ: 68, yLift: 0.0, skirtDepth: 0,
+      uvMode: 'unit', mat: mats.grass, name: 'Property_LawnBase', clipFn: insideRoundedSE, depressFn: lawnUnderHardscape,
+    });
     root.add(lawn);
 
-    // Warm Reddish-Brown Damp Asphalt Driveway (gar_01, gar_02, gar_16, gar_18!):
-    // North bay (Z = -13.15 .. -8.16, leaving the real green grass strip North of garage Z = -16.80..-13.15!)
-    const driveN = makeMesh(new THREE.BoxGeometry(GARDEN.xEast - EXTERIOR.xGarE, 0.024, 4.99), mats.asphalt, 'Driveway_AsphaltNorth');
-    driveN.position.set((EXTERIOR.xGarE + GARDEN.xEast) / 2, GARDEN.groundY + 0.012, -10.655);
-    driveN.castShadow = false;
+    // Asphalt SE corner apron tucked beneath the clipped SE lawn curve at real SE street elevation
+    const seApron = buildTerrainSlopedSurface({
+      x0: 6.00, x1: 10.60, z0: 12.20, z1: 17.90,
+      segX: 6, segZ: 6, yLift: -0.025, skirtDepth: 0.12,
+      uvMode: 'meter', uvScaleX: 3.0, uvScaleZ: 3.0, mat: mats.streetAsphalt, name: 'SE_Corner_AsphaltApron',
+    });
+    root.add(seApron);
+
+    // Warm Reddish-Brown Damp Sloped Asphalt Driveway (slopes 47 cm down from Garage -0.12 m -> Street -0.59 m!)
+    const zDriveN0 = EXTERIOR.zGarN + 0.05; // -13.65
+    const zDriveN1 = EXTERIOR.zHouseN;      // -8.06
+    const driveN = buildTerrainSlopedSurface({
+      x0: EXTERIOR.xGarE - 0.12, x1: GARDEN.xEast, z0: zDriveN0, z1: zDriveN1,
+      segX: 16, segZ: 6, yLift: 0.028, skirtDepth: 0.07,
+      uvMode: 'meter', uvScaleX: 3.2, uvScaleZ: 3.2, mat: mats.asphalt, name: 'Driveway_AsphaltNorth',
+    });
     root.add(driveN);
 
-    // South bay (Z = -8.16 .. -4.15, from East Kitchen flowerbed edge X = 5.20 to street curb!)
-    const driveS = makeMesh(new THREE.BoxGeometry(GARDEN.xEast - 5.20, 0.024, 4.01), mats.asphalt, 'Driveway_AsphaltSouth');
-    driveS.position.set((5.20 + GARDEN.xEast) / 2, GARDEN.groundY + 0.012, -6.155);
-    driveS.castShadow = false;
+    const zDriveS1 = EXTERIOR.porchZ0;      // -4.14
+    const driveS = buildTerrainSlopedSurface({
+      x0: 5.20, x1: GARDEN.xEast, z0: zDriveN1 - 0.05, z1: zDriveS1,
+      segX: 10, segZ: 6, yLift: 0.028, skirtDepth: 0.07,
+      uvMode: 'meter', uvScaleX: 3.2, uvScaleZ: 3.2, mat: mats.asphalt, name: 'Driveway_AsphaltSouth',
+    });
     root.add(driveS);
 
-    // Scattered small grey border pebbles along North driveway-to-grass edge (gar_01_driveway_bins.jpg!)
+    // Scattered small grey border pebbles along sloped North driveway-to-grass edge
     const pebRand = gardenRand(204);
     for (let p = 0; p < 22; p++) {
-      const px = 2.6 + p * 0.34 + (pebRand() - 0.5) * 0.14;
+      const px = 2.4 + p * 0.34 + (pebRand() - 0.5) * 0.14;
+      const pz = zDriveN0 + (pebRand() - 0.5) * 0.12;
       const peb = makeMesh(new THREE.BoxGeometry(0.11 + pebRand() * 0.08, 0.024, 0.09 + pebRand() * 0.06), mats.curbStone, `Drive_Pebble_${p}`);
-      peb.position.set(px, GARDEN.groundY + 0.016, -13.14 + (pebRand() - 0.5) * 0.12);
+      peb.position.set(px, getLotGroundY(px, pz) + 0.018, pz);
       peb.rotation.y = pebRand() * 3.14;
       peb.castShadow = false;
       root.add(peb);
     }
 
-    // Mossy Lichen-Mottled Concrete Stone Paver Front Porch Apron (Z = -4.15 .. -1.85, X = 5.75 .. 10.20 — gar_18, gar_19!)
-    const walkW = GARDEN.xEast - 5.75;
-    const walk = makeMesh(new THREE.BoxGeometry(walkW, 0.026, 2.30), mats.mossyPaver, 'FrontPorch_MossyWalkway');
-    walk.position.set(5.75 + walkW / 2, GARDEN.groundY + 0.013, -3.00);
-    walk.castShadow = false;
+    // Sloped Mossy Lichen-Mottled Concrete Stone Paver Front Porch Apron (slopes -0.34 m at Porch steps -> -0.54 m at Curb!)
+    const walk = buildTerrainSlopedSurface({
+      x0: 5.75, x1: GARDEN.xEast, z0: EXTERIOR.porchZ0, z1: EXTERIOR.porchZ1,
+      segX: 8, segZ: 3, yLift: 0.025, skirtDepth: 0.06,
+      uvMode: 'meter', uvScaleX: 2.2, uvScaleZ: 2.2, mat: mats.mossyPaver, name: 'FrontPorch_MossyWalkway',
+    });
     root.add(walk);
 
-    // Straight concrete curb edging framing the South side of the mossy walkway (gar_15, gar_18!)
-    const walkCurbS = makeMesh(new THREE.BoxGeometry(walkW + 0.10, 0.055, 0.09), mats.curbStone, 'Walkway_SouthCurb');
-    walkCurbS.position.set(5.75 + walkW / 2 - 0.05, GARDEN.groundY + 0.028, -1.82);
+    // Sloped concrete curb edging framing the South side of the mossy walkway
+    const walkCurbS = buildTerrainSlopedSurface({
+      x0: 5.70, x1: GARDEN.xEast, z0: EXTERIOR.porchZ1 - 0.01, z1: EXTERIOR.porchZ1 + 0.08,
+      segX: 8, segZ: 1, yLift: 0.042, skirtDepth: 0.06,
+      uvMode: 'meter', uvScaleX: 1.0, uvScaleZ: 1.0, mat: mats.curbStone, name: 'Walkway_SouthCurb',
+    });
     root.add(walkCurbS);
 
-    // Narrow grey gravel foundation splash strips hugging East, South & West house plinths (gar_13, gar_17!)
-    const gravE = makeMesh(new THREE.BoxGeometry(0.28, 0.016, EXTERIOR.zHouseS - (-1.85)), mats.gravelStrip, 'Gravel_EastPlinth');
-    gravE.position.set(EXTERIOR.xHouseE + 0.16, GARDEN.groundY + 0.008, (-1.85 + EXTERIOR.zHouseS) / 2);
-    gravE.castShadow = false;
-    const gravS = makeMesh(new THREE.BoxGeometry(EXTERIOR.xHouseE - EXTERIOR.xHouseW + 0.56, 0.016, 0.28), mats.gravelStrip, 'Gravel_SouthPlinth');
-    gravS.position.set(EXTERIOR.ridgeX, GARDEN.groundY + 0.008, EXTERIOR.zHouseS + 0.16);
-    gravS.castShadow = false;
-    const gravW = makeMesh(new THREE.BoxGeometry(0.28, 0.016, EXTERIOR.zHouseS - 0.96), mats.gravelStrip, 'Gravel_WestPlinth');
-    gravW.position.set(EXTERIOR.xHouseW - 0.16, GARDEN.groundY + 0.008, (0.96 + EXTERIOR.zHouseS) / 2);
-    gravW.castShadow = false;
+    // Narrow grey gravel foundation splash strips hugging East, South & West house plinths (at -0.35 m lawn grade!)
+    const gravE = buildTerrainSlopedSurface({
+      x0: EXTERIOR.xHouseE + 0.02, x1: EXTERIOR.xHouseE + 0.30, z0: EXTERIOR.porchZ1, z1: EXTERIOR.zHouseS,
+      segX: 1, segZ: 8, yLift: 0.012, skirtDepth: 0, mat: mats.gravelStrip, name: 'Gravel_EastPlinth',
+    });
+    const gravS = buildTerrainSlopedSurface({
+      x0: EXTERIOR.xHouseW - 0.28, x1: EXTERIOR.xHouseE + 0.28, z0: EXTERIOR.zHouseS + 0.02, z1: EXTERIOR.zHouseS + 0.30,
+      segX: 6, segZ: 1, yLift: 0.012, skirtDepth: 0, mat: mats.gravelStrip, name: 'Gravel_SouthPlinth',
+    });
+    const zGravW0 = NORTH.zDeckS + 0.78;
+    const gravW = buildTerrainSlopedSurface({
+      x0: EXTERIOR.xHouseW - 0.30, x1: EXTERIOR.xHouseW - 0.02, z0: zGravW0, z1: EXTERIOR.zHouseS,
+      segX: 1, segZ: 6, yLift: 0.012, skirtDepth: 0, mat: mats.gravelStrip, name: 'Gravel_WestPlinth',
+    });
     root.add(gravE, gravS, gravW);
 
-    // Residential Street Surface & Concrete Curb along East lot boundary (dropped across driveway/walkway!)
-    const street = makeMesh(new THREE.BoxGeometry(GARDEN.xStreetEnd - GARDEN.xEast, 0.10, gL + 2.0), mats.streetAsphalt, 'Residential_Street');
-    street.position.set((GARDEN.xEast + GARDEN.xStreetEnd) / 2, GARDEN.groundY - 0.065, (GARDEN.zNorth + GARDEN.zSouth) / 2);
-    street.castShadow = false;
+    // Sloped Residential Street Surface & Concrete Curb along East lot boundary (matches real N-S street grade!)
+    const street = buildTerrainSlopedSurface({
+      x0: GARDEN.xEast, x1: GARDEN.xStreetEnd, z0: GARDEN.zNorth - 1.0, z1: GARDEN.zSouth + 1.0,
+      segX: 2, segZ: 22, yLift: -0.022, skirtDepth: 0.12,
+      uvMode: 'meter', uvScaleX: 4.0, uvScaleZ: 4.0, mat: mats.streetAsphalt, name: 'Residential_Street',
+    });
     root.add(street);
 
-    // Raised concrete curb along lawn segments + flush dropped driveway apron along Z = -13.15 .. -1.85
-    const curbN = makeMesh(new THREE.BoxGeometry(0.16, 0.075, -13.15 - (GARDEN.zNorth - 0.5)), mats.curbStone, 'Street_CurbN');
-    curbN.position.set(GARDEN.xEast, GARDEN.groundY + 0.012, (GARDEN.zNorth - 0.5 + (-13.15)) / 2);
-    const curbDrop = makeMesh(new THREE.BoxGeometry(0.22, 0.036, 11.30), mats.curbStone, 'Street_CurbDrivewayDrop');
-    curbDrop.position.set(GARDEN.xEast + 0.02, GARDEN.groundY - 0.004, -7.50);
-    const curbS = makeMesh(new THREE.BoxGeometry(0.16, 0.075, (GARDEN.zSouth + 0.5) - (-1.85)), mats.curbStone, 'Street_CurbS');
-    curbS.position.set(GARDEN.xEast, GARDEN.groundY + 0.012, (-1.85 + GARDEN.zSouth + 0.5) / 2);
-    curbN.castShadow = curbDrop.castShadow = curbS.castShadow = false;
+    const curbN = buildTerrainSlopedSurface({
+      x0: GARDEN.xEast - 0.08, x1: GARDEN.xEast + 0.08, z0: GARDEN.zNorth - 0.5, z1: zDriveN0,
+      segX: 1, segZ: 4, yLift: 0.042, skirtDepth: 0.08, mat: mats.curbStone, name: 'Street_CurbN',
+    });
+    const curbDrop = buildTerrainSlopedSurface({
+      x0: GARDEN.xEast - 0.09, x1: GARDEN.xEast + 0.13, z0: zDriveN0, z1: EXTERIOR.porchZ1,
+      segX: 1, segZ: 10, yLift: 0.018, skirtDepth: 0.06, mat: mats.curbStone, name: 'Street_CurbDrivewayDrop',
+    });
+    const curbSEnd = 12.60;
+    const curbS = buildTerrainSlopedSurface({
+      x0: GARDEN.xEast - 0.08, x1: GARDEN.xEast + 0.08, z0: EXTERIOR.porchZ1, z1: curbSEnd,
+      segX: 1, segZ: 12, yLift: 0.042, skirtDepth: 0.08, mat: mats.curbStone, name: 'Street_CurbS',
+    });
     root.add(curbN, curbDrop, curbS);
+
+    for (let ci = 0; ci < seEdgePts.length - 1; ci++) {
+      const [x0, z0] = seEdgePts[ci];
+      const [x1, z1] = seEdgePts[ci + 1];
+      const mx = (x0 + x1) / 2, mz = (z0 + z1) / 2;
+      const clen = Math.hypot(x1 - x0, z1 - z0) + 0.08;
+      const cSeg = makeMesh(new THREE.BoxGeometry(0.16, 0.085, clen), mats.curbStone, `Street_CurbSECurve_${ci}`);
+      cSeg.position.set(mx, getLotGroundY(mx, mz) + 0.006, mz);
+      cSeg.rotation.y = Math.atan2(x1 - x0, z1 - z0);
+      cSeg.castShadow = false;
+      root.add(cSeg);
+    }
   }
 
-  // ==================== 2. WRAP-AROUND STEPPED DARK-BROWN WOODEN DECK + LEDS + A-FRAME RACK (gar_09..11, cal_west_full!) ====================
+  // ==================== 2. TALL 33 CM WRAP-AROUND STEPPED WOODEN DECK + LEDS + A-FRAME RACK (gar_09..11!) ====================
   {
     const deckExtras = new THREE.Group();
     deckExtras.name = 'WoodenDeck_Steps_And_Details';
-    const xDeckE = HOUSE.xMin - HOUSE.extT; // -3.91 (outer West wall of house)
-    const xDeckW = NORTH.xSunW;             // -8.80 (West edge of Sunroom & Main Deck)
-    const zSunN = NORTH.zKitN;              // -8.00 (North edge of Brick Sunroom — step wraps past Sunroom West wall!)
-    const zDeckS = NORTH.zDeckS;            // +0.20 (South edge of main deck)
+    const xDeckE = HOUSE.xMin - HOUSE.extT; // -4.83 (outer West wall of house)
+    const xDeckW = NORTH.xSunW;             // -9.88 (West edge of Sunroom & Main Deck)
+    const zSunN = NORTH.zKitN;              // -7.81 (North edge of Brick Sunroom — step wraps past Sunroom West wall!)
+    const zDeckS = NORTH.zDeckS;            // +0.70 (South edge of main deck)
     const stepD = 0.36;                     // Lower wooden step tread depth
     const paverW = 0.44;                    // Outer concrete flagstone strip width
+    const yDeckTop = -0.02;                 // Main deck top (flush with Sunroom & 2 cm step below Living patio door!)
+    const yStepTop = -0.19;                 // Lower wrap-around step top (full 17 cm upper riser!)
+    const yFlagTop = -0.34;                 // Concrete flagstone top on -0.35 m lawn (full 15 cm lower riser -> 33 cm tall deck!)
 
-    // Picture-frame mitered fascia riser & dark border trim along main deck edges (top at -0.01, step top at -0.068)
-    const riserW = makeMesh(new THREE.BoxGeometry(0.04, 0.065, zDeckS - zSunN), mats.deckFascia, 'Deck_UpperRiserW');
-    riserW.position.set(xDeckW - 0.015, -0.042, (zSunN + zDeckS) / 2);
-    const riserS = makeMesh(new THREE.BoxGeometry(xDeckE - xDeckW + 0.04, 0.065, 0.04), mats.deckFascia, 'Deck_UpperRiserS');
-    riserS.position.set((xDeckW + xDeckE) / 2 - 0.01, -0.042, zDeckS + 0.015);
+    // Full 17 cm picture-frame fascia riser along main deck West & South edges (-0.02 down to -0.19 m!)
+    const riserW = makeMesh(new THREE.BoxGeometry(0.04, 0.17, zDeckS - zSunN), mats.deckFascia, 'Deck_UpperRiserW');
+    riserW.position.set(xDeckW - 0.015, (yDeckTop + yStepTop) / 2, (zSunN + zDeckS) / 2);
+    const riserS = makeMesh(new THREE.BoxGeometry(xDeckE - xDeckW + 0.04, 0.17, 0.04), mats.deckFascia, 'Deck_UpperRiserS');
+    riserS.position.set((xDeckW + xDeckE) / 2 - 0.01, (yDeckTop + yStepTop) / 2, zDeckS + 0.015);
     deckExtras.add(riserW, riserS);
 
-    // Subtle East-West picture-frame border plank along South edge of main deck (cal_west_full.jpg!)
+    // Subtle East-West picture-frame border plank along South edge of main deck
     const southBorderPlank = makeMesh(new THREE.BoxGeometry(xDeckE - xDeckW, 0.016, 0.16), mats.deckWoodEW, 'Deck_SouthFramePlank');
-    southBorderPlank.position.set((xDeckW + xDeckE) / 2, -0.008, zDeckS - 0.08);
+    southBorderPlank.position.set((xDeckW + xDeckE) / 2, yDeckTop + 0.004, zDeckS - 0.08);
     deckExtras.add(southBorderPlank);
 
-    // Lower Wrap-Around Wooden Step continuing North past West Sunroom wall (gar_09_deck_sunroom.jpg!)
-    const stepW = makeMesh(new THREE.BoxGeometry(stepD, 0.052, (zDeckS + stepD) - zSunN), mats.deckWoodNS, 'Deck_StepWest_Full');
-    stepW.position.set(xDeckW - stepD / 2, -0.092, (zSunN + zDeckS + stepD) / 2);
+    // Lower Wrap-Around Wooden Step (top at -0.19 m, solid 17 cm riser box down to -0.36 m lawn!)
+    const stepW = makeMesh(new THREE.BoxGeometry(stepD, 0.17, (zDeckS + stepD) - zSunN), mats.deckWoodNS, 'Deck_StepWest_Full');
+    stepW.position.set(xDeckW - stepD / 2, yStepTop - 0.085, (zSunN + zDeckS + stepD) / 2);
     deckExtras.add(stepW);
 
-    const stepS = makeMesh(new THREE.BoxGeometry(xDeckE - xDeckW, 0.052, stepD), mats.deckWoodEW, 'Deck_StepSouth_Full');
-    stepS.position.set((xDeckW + xDeckE) / 2, -0.092, zDeckS + stepD / 2);
+    const stepS = makeMesh(new THREE.BoxGeometry(xDeckE - xDeckW, 0.17, stepD), mats.deckWoodEW, 'Deck_StepSouth_Full');
+    stepS.position.set((xDeckW + xDeckE) / 2, yStepTop - 0.085, zDeckS + stepD / 2);
     deckExtras.add(stepS);
 
-    // Lower wooden step outer fascia skirts
-    const skirtW = makeMesh(new THREE.BoxGeometry(0.03, 0.054, (zDeckS + stepD) - zSunN + 0.02), mats.deckFascia, 'Deck_LowerSkirtW');
-    skirtW.position.set(xDeckW - stepD - 0.01, -0.094, (zSunN + zDeckS + stepD) / 2);
-    const skirtS = makeMesh(new THREE.BoxGeometry(xDeckE - (xDeckW - stepD) + 0.02, 0.054, 0.03), mats.deckFascia, 'Deck_LowerSkirtS');
-    skirtS.position.set((xDeckW - stepD + xDeckE) / 2, -0.094, zDeckS + stepD + 0.01);
+    // Lower wooden step outer fascia skirts (-0.19 down to -0.36 m!)
+    const skirtW = makeMesh(new THREE.BoxGeometry(0.03, 0.17, (zDeckS + stepD) - zSunN + 0.02), mats.deckFascia, 'Deck_LowerSkirtW');
+    skirtW.position.set(xDeckW - stepD - 0.01, yStepTop - 0.085, (zSunN + zDeckS + stepD) / 2);
+    const skirtS = makeMesh(new THREE.BoxGeometry(xDeckE - (xDeckW - stepD) + 0.02, 0.17, 0.03), mats.deckFascia, 'Deck_LowerSkirtS');
+    skirtS.position.set((xDeckW - stepD + xDeckE) / 2, yStepTop - 0.085, zDeckS + stepD + 0.01);
     deckExtras.add(skirtW, skirtS);
 
-    // Concrete Grey Flagstone Border framing the full West (incl. Sunroom!) & South deck edges (gar_09, gar_11!)
-    const stoneW = makeMesh(new THREE.BoxGeometry(paverW, 0.028, (zDeckS + stepD + paverW) - zSunN), mats.paver, 'Deck_StoneBorderW');
-    stoneW.position.set(xDeckW - stepD - paverW / 2, GARDEN.groundY + 0.014, (zSunN + zDeckS + stepD + paverW) / 2);
+    // Concrete Grey Flagstone Border sitting cleanly on -0.35 m West & South lawn
+    const stoneW = makeMesh(new THREE.BoxGeometry(paverW, 0.032, (zDeckS + stepD + paverW) - zSunN), mats.paver, 'Deck_StoneBorderW');
+    stoneW.position.set(xDeckW - stepD - paverW / 2, yFlagTop - 0.016, (zSunN + zDeckS + stepD + paverW) / 2);
     stoneW.castShadow = false;
     deckExtras.add(stoneW);
 
-    const stoneS = makeMesh(new THREE.BoxGeometry(xDeckE - (xDeckW - stepD), 0.028, paverW), mats.paver, 'Deck_StoneBorderS');
-    stoneS.position.set((xDeckW - stepD + xDeckE) / 2, GARDEN.groundY + 0.014, zDeckS + stepD + paverW / 2);
+    const stoneS = makeMesh(new THREE.BoxGeometry(xDeckE - (xDeckW - stepD), 0.032, paverW), mats.paver, 'Deck_StoneBorderS');
+    stoneS.position.set((xDeckW - stepD + xDeckE) / 2, yFlagTop - 0.016, zDeckS + stepD + paverW / 2);
     stoneS.castShadow = false;
     deckExtras.add(stoneS);
 
-    // Recessed Round Stainless-Bezel Warm Deck Riser LEDs along BOTH West (incl. Sunroom) & South risers (gar_09, gar_10, gar_11!)
-    [-7.10, -5.60, -4.15, -2.70, -1.25, 0.02].forEach((lz, i) => {
+    // Recessed Round Stainless-Bezel Warm Deck Riser LEDs centered in the tall 17 cm upper riser (y = -0.105 m!)
+    const yLed = (yDeckTop + yStepTop) / 2;
+    [-6.95, -5.45, -3.95, -2.45, -0.95, 0.50].forEach((lz, i) => {
       const bezel = makeMesh(new THREE.CylinderGeometry(0.028, 0.028, 0.012, 12), mats.silverMetal, `Deck_LedBezelW_${i}`);
       bezel.rotation.z = Math.PI / 2;
-      bezel.position.set(xDeckW - 0.036, -0.042, lz);
+      bezel.position.set(xDeckW - 0.036, yLed, lz);
       const led = makeMesh(new THREE.CylinderGeometry(0.020, 0.020, 0.016, 10), mats.stepLed, `Deck_StepLEDW_${i}`);
       led.rotation.z = Math.PI / 2;
-      led.position.set(xDeckW - 0.038, -0.042, lz);
+      led.position.set(xDeckW - 0.038, yLed, lz);
       deckExtras.add(bezel, led);
     });
-    [-8.10, -6.65, -5.20].forEach((lx, i) => {
+    [xDeckW + 0.72, (xDeckW + xDeckE) / 2, xDeckE - 0.72].forEach((lx, i) => {
       const bezel = makeMesh(new THREE.CylinderGeometry(0.028, 0.028, 0.012, 12), mats.silverMetal, `Deck_LedBezelS_${i}`);
       bezel.rotation.x = Math.PI / 2;
-      bezel.position.set(lx, -0.042, zDeckS + 0.036);
+      bezel.position.set(lx, yLed, zDeckS + 0.036);
       const led = makeMesh(new THREE.CylinderGeometry(0.020, 0.020, 0.016, 10), mats.stepLed, `Deck_StepLEDS_${i}`);
       led.rotation.x = Math.PI / 2;
-      led.position.set(lx, -0.042, zDeckS + 0.038);
+      led.position.set(lx, yLed, zDeckS + 0.038);
       deckExtras.add(bezel, led);
     });
 
-    // White Folding A-Frame Clothes-Airing / Carpet Rack standing right outside Living Room patio door & window (cal_west_full.jpg!)
+    // White Folding A-Frame Clothes-Airing / Carpet Rack standing right outside Living Room patio door & window
     const aFrame = new THREE.Group();
     aFrame.name = 'Deck_WhiteAFrameRack';
-    aFrame.position.set(-4.62, -0.01, -3.55);
+    aFrame.position.set(xDeckE - 0.72, yDeckTop, -2.68);
     const topBar = makeMesh(new THREE.BoxGeometry(0.028, 0.028, 1.66), mats.whiteMetal, 'AFrame_TopBar');
     topBar.position.y = 1.48;
     aFrame.add(topBar);
@@ -832,9 +1055,9 @@ export function buildGardenScene() {
     bollard.position.set(xDeckE - 0.52, 0.31, zDeckS - 0.14);
     deckExtras.add(bolBase, bollard);
 
-    // Cream Tapered Outdoor Flower Pot on grey flagstone border right beside house wall (gar_11, cal_west_full.jpg!)
+    // Cream Tapered Outdoor Flower Pot on grey flagstone border right beside house wall (gar_11 — sits almost flush with tall deck!)
     const deckPot = makeMesh(new THREE.CylinderGeometry(0.18, 0.13, 0.28, 16), mats.creamPot, 'Deck_CornerFlowerPot');
-    deckPot.position.set(xDeckE - 0.24, GARDEN.groundY + 0.028 + 0.14, zDeckS + stepD + 0.04);
+    deckPot.position.set(xDeckE - 0.24, yFlagTop + 0.14, zDeckS + stepD + 0.04);
     deckExtras.add(deckPot);
 
     root.add(deckExtras);
@@ -847,9 +1070,10 @@ export function buildGardenScene() {
     // Verified orientation (gar_03, gar_06, gar_07, gar_08, gar_24):
     // Ridge runs NORTH-SOUTH! 3-bay gable front with center sliding door faces SOUTH (+Z); 4-bay side walls face E/W!
     const gx = -10.55, gz = -14.70;
+    const ghY = getLotGroundY(gx, gz);
     const gw = 2.10, gd = 2.90, baseH = 0.10, eH = 1.42, rH = 2.18;
     const y0 = baseH + 0.035;
-    gh.position.set(gx, GARDEN.groundY, gz);
+    gh.position.set(gx, ghY, gz);
 
     // Concrete square paver floor + black aluminum base plinth (gar_06, gar_24!)
     const ghFloor = makeMesh(new THREE.BoxGeometry(gw + 0.20, 0.038, gd + 0.20), mats.paver, 'GH_PaverFloor');
@@ -1021,26 +1245,26 @@ export function buildGardenScene() {
       soilMat: mats.leafMulch, caneMat: mats.caneBrown, seed: 301, name: 'GH_EastWinterShrub',
     }));
 
-    // Single-row concrete stepping-paver path along West wall of Greenhouse (gar_07_weedmat_gh.jpg!)
+    // Single-row concrete stepping-paver path along West wall of Greenhouse
     const ghWestPath = makeMesh(new THREE.BoxGeometry(0.46, 0.032, 3.15), mats.paver, 'GH_WestPaverPath');
-    ghWestPath.position.set(-11.96, GARDEN.groundY + 0.016, -14.65);
+    ghWestPath.position.set(-11.96, getLotGroundY(-11.96, -14.65) + 0.016, -14.65);
     ghWestPath.castShadow = false;
     root.add(ghWestPath);
 
-    // Timber-Edged Black Weed-Mat Raised Vegetable Bed West of Greenhouse Path (gar_07_weedmat_gh.jpg!)
+    // Timber-Edged Black Weed-Mat Raised Vegetable Bed West of Greenhouse Path
     const wmX = -13.10, wmZ = -14.55, wmW = 1.65, wmL = 3.25;
+    const wmY = getLotGroundY(wmX, wmZ);
     const wmEastEdge = makeMesh(new THREE.BoxGeometry(0.06, 0.09, wmL + 0.08), mats.weatheredTimber, 'WeedMat_TimberE');
-    wmEastEdge.position.set(wmX + wmW / 2, GARDEN.groundY + 0.045, wmZ);
+    wmEastEdge.position.set(wmX + wmW / 2, wmY + 0.045, wmZ);
     const wmSouthEdge = makeMesh(new THREE.BoxGeometry(wmW, 0.09, 0.06), mats.weatheredTimber, 'WeedMat_TimberS');
-    wmSouthEdge.position.set(wmX, GARDEN.groundY + 0.045, wmZ + wmL / 2);
+    wmSouthEdge.position.set(wmX, wmY + 0.045, wmZ + wmL / 2);
     const wmNorthEdge = makeMesh(new THREE.BoxGeometry(wmW, 0.09, 0.06), mats.weatheredTimber, 'WeedMat_TimberN');
-    wmNorthEdge.position.set(wmX, GARDEN.groundY + 0.045, wmZ - wmL / 2);
+    wmNorthEdge.position.set(wmX, wmY + 0.045, wmZ - wmL / 2);
     const weedMat = makeMesh(new THREE.BoxGeometry(wmW - 0.06, 0.032, wmL - 0.06), mats.weedMatBlack, 'Garden_BlackWeedMatBed');
-    weedMat.position.set(wmX, GARDEN.groundY + 0.024, wmZ);
+    weedMat.position.set(wmX, wmY + 0.024, wmZ);
     weedMat.castShadow = false;
     root.add(wmEastEdge, wmSouthEdge, wmNorthEdge, weedMat);
 
-    // Concrete cobble stones weighting down the black weed-mat fabric (gar_07!)
     const wmStones = [
       [-12.44, -15.90], [-12.46, -15.10], [-12.42, -14.20], [-12.45, -13.20],
       [-13.08, -15.55], [-13.16, -14.55], [-13.02, -13.60],
@@ -1048,39 +1272,37 @@ export function buildGardenScene() {
     ];
     wmStones.forEach(([sx, sz], i) => {
       const st = makeMesh(new THREE.BoxGeometry(0.18, 0.075, 0.14), mats.curbStone, `WeedMat_Stone_${i}`);
-      st.position.set(sx, GARDEN.groundY + 0.065, sz);
+      st.position.set(sx, wmY + 0.065, sz);
       st.rotation.y = (i % 3) * 0.35 - 0.3;
       root.add(st);
     });
 
-    // Timber-Bordered Compost Zone directly South of Weed-Mat Bed (gar_05_composter_pile.jpg & gar_08_nw_overview.jpg!)
+    // Timber-Bordered Compost Zone directly South of Weed-Mat Bed
+    const compY = getLotGroundY(-12.82, -12.18);
     const compBorder = makeMesh(new THREE.BoxGeometry(2.15, 0.07, 1.15), mats.weatheredTimber, 'Compost_BaseBorder');
-    compBorder.position.set(-12.82, GARDEN.groundY + 0.035, -12.18);
+    compBorder.position.set(-12.82, compY + 0.035, -12.18);
     compBorder.castShadow = false;
     root.add(compBorder);
 
-    // Wire-Mesh Leaf Compost Cage brimming with dark-brown autumn leaves (X = -13.35, Z = -12.22, gar_05!)
     const leafPile = makeMesh(new THREE.BoxGeometry(0.94, 0.72, 0.90), mats.leafMulch, 'Garden_LeafCompostPile');
-    leafPile.position.set(-13.35, GARDEN.groundY + 0.38, -12.22);
+    leafPile.position.set(-13.35, compY + 0.38, -12.22);
     root.add(leafPile);
-    // Corner posts + horizontal welded wire bars framing the leaf pile
     [[-13.84, -12.68], [-12.86, -12.68], [-13.84, -11.76], [-12.86, -11.76]].forEach(([px, pz], i) => {
       const wp = makeMesh(new THREE.CylinderGeometry(0.012, 0.012, 0.86, 6), mats.wireMesh, `LeafCage_Post_${i}`);
-      wp.position.set(px, GARDEN.groundY + 0.43, pz);
+      wp.position.set(px, compY + 0.43, pz);
       root.add(wp);
     });
     [0.24, 0.48, 0.72, 0.84].forEach((wy, i) => {
       const wF = makeMesh(new THREE.BoxGeometry(0.98, 0.012, 0.012), mats.wireMesh, `LeafCage_WireS_${i}`);
-      wF.position.set(-13.35, GARDEN.groundY + wy, -11.76);
+      wF.position.set(-13.35, compY + wy, -11.76);
       const wE = makeMesh(new THREE.BoxGeometry(0.012, 0.012, 0.92), mats.wireMesh, `LeafCage_WireE_${i}`);
-      wE.position.set(-12.86, GARDEN.groundY + wy, -12.22);
+      wE.position.set(-12.86, compY + wy, -12.22);
       root.add(wF, wE);
     });
 
-    // Iconic Bright Emerald-Green Hexagonal Ribbed Thermo-Composter (gar_05_composter_pile.jpg & gar_08!)
     const compGroup = new THREE.Group();
     compGroup.name = 'Garden_GreenThermoComposter';
-    compGroup.position.set(-12.26, GARDEN.groundY + 0.03, -12.14);
+    compGroup.position.set(-12.26, compY + 0.03, -12.14);
     const compBase = makeMesh(new THREE.CylinderGeometry(0.42, 0.47, 0.44, 6), mats.compostGreen, 'Composter_LowerTier');
     compBase.position.y = 0.22;
     const compTop = makeMesh(new THREE.CylinderGeometry(0.35, 0.42, 0.46, 6), mats.compostGreen, 'Composter_UpperTier');
@@ -1092,91 +1314,120 @@ export function buildGardenScene() {
     compGroup.add(compBase, compTop, compBand, compLid);
     root.add(compGroup);
 
-    // Upright Winter Raspberry / Currant Cane Patch South of Green Composter (gar_08_nw_overview.jpg!)
+    // Upright Winter Raspberry / Currant Cane Patch South of Green Composter
     root.add(createTwigCluster({
       x: -12.58, z: -10.35, rx: 0.64, rz: 0.48, count: 28, minH: 0.85, maxH: 1.24, splay: 0.22,
       soilMat: mats.leafMulch, caneMat: mats.caneBrown, leafMat: mats.shrubGreen, seed: 309, name: 'NW_RaspberryCurrantPatch',
     }));
 
-    // Concrete Stepping Stones curving around NW Garage Corner toward Green Rain Barrel (gar_04_barrel_corner.jpg!)
+    // Concrete Stepping Stones curving around NW Garage Corner toward Green Rain Barrel
+    const xGNW = EXTERIOR.xGarW;
+    const zGNW = EXTERIOR.zGarN;
     const nwStones = [
-      [-5.85, -13.42, 0.05], [-6.36, -13.38, -0.18], [-6.48, -12.84, 0.12],
-      [-6.46, -12.30, -0.06], [-6.42, -11.90, 0.04],
+      [xGNW + 0.15, zGNW - 0.28, 0.05], [xGNW - 0.36, zGNW - 0.24, -0.18], [xGNW - 0.48, zGNW + 0.30, 0.12],
+      [xGNW - 0.46, zGNW + 0.84, -0.06], [xGNW - 0.42, zGNW + 1.24, 0.04],
     ];
     nwStones.forEach(([sx, sz, rot], i) => {
       const st = makeMesh(new THREE.BoxGeometry(0.42, 0.036, 0.42), mats.paver, `NWGarage_StepStone_${i}`);
-      st.position.set(sx, GARDEN.groundY + 0.018, sz);
+      st.position.set(sx, getLotGroundY(sx, sz) + 0.018, sz);
       st.rotation.y = rot;
       st.castShadow = false;
       root.add(st);
     });
-    // Leaning weathered wooden gate/panel + stacked spare concrete pavers next to rain barrel (gar_04!)
     const leanBoard = makeMesh(new THREE.BoxGeometry(0.04, 0.68, 0.88), mats.weatheredTimber, 'NWGarage_LeaningPanel');
-    leanBoard.position.set(-6.14, GARDEN.groundY + 0.34, -12.68);
+    leanBoard.position.set(xGNW - 0.14, getLotGroundY(xGNW - 0.14, zGNW + 0.52) + 0.34, zGNW + 0.52);
     leanBoard.rotation.z = 0.12;
     const spareStack = makeMesh(new THREE.BoxGeometry(0.36, 0.22, 0.36), mats.paver, 'NWGarage_SparePaverStack');
-    spareStack.position.set(-6.34, GARDEN.groundY + 0.11, -12.16);
+    spareStack.position.set(xGNW - 0.34, getLotGroundY(xGNW - 0.34, zGNW + 1.04) + 0.11, zGNW + 1.04);
     root.add(leanBoard, spareStack);
   }
 
   // ==================== 4. PERIMETER HEDGES, TRASH BINS, MAILBOX 45, STREET LAMP, SHRUBS & TREES ====================
   {
-    // 4a. Tapered Clipped 2.04 m Green Thuja Perimeter Hedges (North, West & South — gar_01, gar_08, gar_22, gar_23!)
-    const hNorthLen = (GARDEN.xEast - 0.35) - GARDEN.xWest; // stops cleanly 35 cm inside street curb
-    const hNorth = createTaperedHedge({
-      length: hNorthLen, baseW: 0.86, topW: 0.56, height: 2.04, axis: 'x', mat: mats.hedgeGreen, name: 'Perimeter_Hedge_North',
-    });
-    hNorth.position.set((GARDEN.xWest + (GARDEN.xEast - 0.35)) / 2, GARDEN.groundY, GARDEN.zNorth);
-    root.add(hNorth);
+    // 4a. Tapered Clipped 2.04 m Green Thuja Perimeter Hedges conforming seamlessly to sloped lot terrain!
+    const hNorthLen = (GARDEN.xEast - 0.35) - GARDEN.xWest;
+    root.add(createTaperedHedge({
+      length: hNorthLen, baseW: 0.86, topW: 0.56, height: 2.04, axis: 'x',
+      cx: (GARDEN.xWest + (GARDEN.xEast - 0.35)) / 2, cz: GARDEN.zNorth, mat: mats.hedgeGreen, name: 'Perimeter_Hedge_North',
+    }));
 
     const hWestLen = GARDEN.zSouth - GARDEN.zNorth;
-    const hWest = createTaperedHedge({
-      length: hWestLen, baseW: 0.86, topW: 0.56, height: 2.04, axis: 'z', mat: mats.hedgeGreen, name: 'Perimeter_Hedge_West',
-    });
-    hWest.position.set(GARDEN.xWest, GARDEN.groundY, (GARDEN.zNorth + GARDEN.zSouth) / 2);
-    root.add(hWest);
+    root.add(createTaperedHedge({
+      length: hWestLen, baseW: 0.86, topW: 0.56, height: 2.04, axis: 'z',
+      cx: GARDEN.xWest, cz: (GARDEN.zNorth + GARDEN.zSouth) / 2, mat: mats.hedgeGreen, name: 'Perimeter_Hedge_West',
+    }));
 
-    // South hedge stops cleanly at X = +8.95 before the SE corner utility cabinet & reddish front hedge (gar_23!)
-    const hSouthLen = 8.95 - GARDEN.xWest;
-    const hSouth = createTaperedHedge({
-      length: hSouthLen, baseW: 0.86, topW: 0.56, height: 2.04, axis: 'x', mat: mats.hedgeGreen, name: 'Perimeter_Hedge_South',
-    });
-    hSouth.position.set((GARDEN.xWest + 8.95) / 2, GARDEN.groundY, GARDEN.zSouth);
-    root.add(hSouth);
+    const hSouthEndX = 6.40;
+    const hSouthLen = hSouthEndX - GARDEN.xWest;
+    root.add(createTaperedHedge({
+      length: hSouthLen, baseW: 0.86, topW: 0.56, height: 2.04, axis: 'x',
+      cx: (GARDEN.xWest + hSouthEndX) / 2, cz: GARDEN.zSouth, mat: mats.hedgeGreen, name: 'Perimeter_Hedge_South',
+    }));
 
-    // 4b. Low Winter Copper-Mahogany Beech/Barberry Front Street Hedge with Bare Upright Shoots (gar_15, gar_17, gar_18, cal_east_south!)
+    // 4b. Low Winter Copper-Mahogany Beech/Barberry Front Street Hedge sweeping down East curb & curved SE corner!
     const redHedgeGroup = new THREE.Group();
     redHedgeGroup.name = 'FrontStreet_ReddishHedge';
-    const rhZ0 = -1.62, rhZ1 = 11.65, rhLen = rhZ1 - rhZ0;
-    const rhCore = createTaperedHedge({
-      length: rhLen, baseW: 0.64, topW: 0.44, height: 0.58, axis: 'z', mat: mats.hedgeRed, name: 'RedHedge_LeafCore',
-    });
-    rhCore.position.set(GARDEN.xEast - 0.52, GARDEN.groundY, (rhZ0 + rhZ1) / 2);
-    redHedgeGroup.add(rhCore);
+    const rhZ0 = -1.62, rhZ1 = 12.60, rhLen = rhZ1 - rhZ0;
+    redHedgeGroup.add(createTaperedHedge({
+      length: rhLen, baseW: 0.64, topW: 0.44, height: 0.58, axis: 'z',
+      cx: GARDEN.xEast - 0.52, cz: (rhZ0 + rhZ1) / 2, mat: mats.hedgeRed, name: 'RedHedge_LeafCore',
+    }));
 
-    // Translucent upright winter copper-brown shoots rising 25–35 cm above the red leaves (gar_17 & cal_east_south!)
+    const seArcPts = [
+      [GARDEN.xEast - 0.52, 12.60],
+      [9.42, 14.15],
+      [8.72, 15.55],
+      [7.68, 16.58],
+      [6.48, 17.16],
+    ];
+    for (let si = 0; si < seArcPts.length - 1; si++) {
+      const [x0, z0] = seArcPts[si];
+      const [x1, z1] = seArcPts[si + 1];
+      const slen = Math.hypot(x1 - x0, z1 - z0) + 0.14;
+      redHedgeGroup.add(createTaperedHedge({
+        length: slen, baseW: 0.64, topW: 0.44, height: 0.58, axis: 'z',
+        cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, rotY: Math.atan2(x1 - x0, z1 - z0),
+        mat: mats.hedgeRed, name: `RedHedge_SECurve_${si}`,
+      }));
+    }
+
     const rhRand = gardenRand(512);
-    for (let k = 0; k < 110; k++) {
-      const tz = rhZ0 + 0.08 + (k / 110) * (rhLen - 0.16) + (rhRand() - 0.5) * 0.08;
+    for (let k = 0; k < 120; k++) {
+      const tz = rhZ0 + 0.08 + (k / 120) * (rhLen - 0.16) + (rhRand() - 0.5) * 0.08;
       const tx = GARDEN.xEast - 0.52 + (rhRand() - 0.5) * 0.34;
       const th = 0.32 + rhRand() * 0.24;
       const twig = makeMesh(new THREE.CylinderGeometry(0.004, 0.008, th, 4), mats.redTwig, `RedHedge_Shoot_${k}`);
-      twig.position.set(tx, GARDEN.groundY + 0.52 + th / 2, tz);
+      twig.position.set(tx, getLotGroundY(tx, tz) + 0.52 + th / 2, tz);
+      twig.rotation.set((rhRand() - 0.5) * 0.24, 0, (rhRand() - 0.5) * 0.24);
+      twig.castShadow = false;
+      redHedgeGroup.add(twig);
+    }
+    for (let k = 0; k < 36; k++) {
+      const f = (k / 35) * (seArcPts.length - 1);
+      const idx = Math.min(seArcPts.length - 2, Math.floor(f));
+      const t = f - idx;
+      const tx = seArcPts[idx][0] * (1 - t) + seArcPts[idx + 1][0] * t + (rhRand() - 0.5) * 0.26;
+      const tz = seArcPts[idx][1] * (1 - t) + seArcPts[idx + 1][1] * t + (rhRand() - 0.5) * 0.26;
+      const th = 0.30 + rhRand() * 0.22;
+      const twig = makeMesh(new THREE.CylinderGeometry(0.004, 0.008, th, 4), mats.redTwig, `RedHedge_CurveShoot_${k}`);
+      twig.position.set(tx, getLotGroundY(tx, tz) + 0.52 + th / 2, tz);
       twig.rotation.set((rhRand() - 0.5) * 0.24, 0, (rhRand() - 0.5) * 0.24);
       twig.castShadow = false;
       redHedgeGroup.add(twig);
     }
     root.add(redHedgeGroup);
 
-    // SE Corner Grey Swedish Street Utility/Fiber Cabinet where reddish hedge meets South Thuja hedge (gar_23_south_corner.jpg!)
-    const utilBox = makeMesh(new THREE.BoxGeometry(0.32, 0.72, 0.56), mats.utilityGrey, 'SE_Corner_UtilityBox');
-    utilBox.position.set(9.48, GARDEN.groundY + 0.36, 11.98);
+    // SE Corner Grey Swedish Street Utility/Fiber Cabinet
+    const utilBox = makeMesh(new THREE.BoxGeometry(0.34, 0.74, 0.48), mats.utilityGrey, 'SE_Corner_UtilityBox');
+    utilBox.position.set(7.38, getLotGroundY(7.38, 17.34) + 0.37, 17.34);
+    utilBox.rotation.y = -0.40;
     root.add(utilBox);
 
-    // 4c. Open-Slatted Pressure-Treated Wood Trash-Bin Rack + Wheelie Bins "2" (West) & "1" (East) (gar_01_driveway_bins.jpg!)
+    // 4c. Open-Slatted Pressure-Treated Wood Trash-Bin Rack + Wheelie Bins "2" & "1"
     const binGroup = new THREE.Group();
     binGroup.name = 'Driveway_TrashBinEnclosure';
-    binGroup.position.set(8.45, GARDEN.groundY, -13.62);
+    const binZ = EXTERIOR.zGarN - 0.42;
+    binGroup.position.set(8.45, getLotGroundY(8.45, binZ), binZ);
 
     // 4 vertical corner timber posts + top cap rail
     [[-0.78, -0.44], [0.78, -0.44], [-0.78, 0.44], [0.78, 0.44]].forEach(([px, pz], i) => {
@@ -1232,10 +1483,10 @@ export function buildGardenScene() {
       soilMat: mats.leafMulch, caneMat: mats.bark, seed: 333, name: 'NorthLawn_YoungSapling',
     }));
 
-    // 4d. Dark-Grey Freestanding Swedish Parcel Mailbox "45" + Detailed Galvanized Street Lamp (gar_18_mailbox_lamp.jpg!)
+    // 4d. Dark-Grey Freestanding Swedish Parcel Mailbox "45" + Detailed Galvanized Street Lamp (at real East curb grade!)
     const mbGroup = new THREE.Group();
     mbGroup.name = 'Front_ParcelMailbox_45';
-    mbGroup.position.set(9.46, GARDEN.groundY, -1.52);
+    mbGroup.position.set(9.46, getLotGroundY(9.46, -1.52), -1.52);
     const mbPad = makeMesh(new THREE.BoxGeometry(0.50, 0.04, 0.56), mats.curbStone, 'Mailbox_ConcretePad');
     mbPad.position.y = 0.02;
     mbPad.castShadow = false;
@@ -1249,10 +1500,10 @@ export function buildGardenScene() {
     mbGroup.add(mbPad, mbBody, mbRoof);
     root.add(mbGroup);
 
-    // Detailed Galvanized Street Lamp Pole just SE of mailbox (gar_17, gar_18!)
+    // Detailed Galvanized Street Lamp Pole just SE of mailbox (at real East curb grade!)
     const lampGroup = new THREE.Group();
     lampGroup.name = 'Street_LampPole_Assembly';
-    lampGroup.position.set(9.86, GARDEN.groundY, -0.95);
+    lampGroup.position.set(9.86, getLotGroundY(9.86, -0.95), -0.95);
     const lpCollar = makeMesh(new THREE.CylinderGeometry(0.10, 0.12, 0.09, 14), mats.blackMetal, 'Lamp_BaseCollar');
     lpCollar.position.y = 0.045;
     const lpLower = makeMesh(new THREE.CylinderGeometry(0.068, 0.072, 2.30, 14), mats.galvPole, 'Lamp_LowerSleeve');
@@ -1271,49 +1522,50 @@ export function buildGardenScene() {
     lampGroup.add(lpCollar, lpLower, lpClamp, lpUpper, lpArm, lpHead, lpLens);
     root.add(lampGroup);
 
-    // 4e. Kitchen NE L-Shaped Stone-Curb Flowerbed + Porch Shrubs (gar_02, gar_15, gar_17, gar_20!)
+    // 4e. Kitchen NE L-Shaped Stone-Curb Flowerbed + Porch Shrubs (conforms smoothly to sloped North/East driveway edge!)
     const bedGroup = new THREE.Group();
     bedGroup.name = 'Kitchen_And_Porch_Flowerbeds';
-    // North leg along Kitchen North wall (X = 1.65 .. 5.20, Z = -8.72 .. -8.16)
-    const bedNSoil = makeMesh(new THREE.BoxGeometry(3.52, 0.04, 0.56), mats.leafMulch, 'KitBed_SoilN');
-    bedNSoil.position.set(3.41, GARDEN.groundY + 0.02, -8.44);
-    bedNSoil.castShadow = false;
-    const bedNCurb = makeMesh(new THREE.BoxGeometry(3.60, 0.08, 0.08), mats.curbStone, 'KitBed_CurbN');
-    bedNCurb.position.set(3.44, GARDEN.groundY + 0.04, -8.72);
-    // East leg along Kitchen East wall (X = 4.51 .. 5.20, Z = -8.16 .. -4.15)
-    const bedESoil = makeMesh(new THREE.BoxGeometry(0.68, 0.04, 4.00), mats.leafMulch, 'KitBed_SoilE');
-    bedESoil.position.set(4.85, GARDEN.groundY + 0.02, -6.16);
-    bedESoil.castShadow = false;
-    const bedECurb = makeMesh(new THREE.BoxGeometry(0.08, 0.08, 4.62), mats.curbStone, 'KitBed_CurbE');
-    bedECurb.position.set(5.20, GARDEN.groundY + 0.04, -6.45);
-    bedGroup.add(bedNSoil, bedNCurb, bedESoil, bedECurb);
+    const zKN = EXTERIOR.zHouseN; // -8.06
+    const xHE = EXTERIOR.xHouseE; // +4.53
+    bedGroup.add(buildTerrainSlopedSurface({
+      x0: 1.65, x1: 5.22, z0: zKN - 0.56, z1: zKN,
+      segX: 6, segZ: 1, yLift: 0.03, skirtDepth: 0.06, mat: mats.leafMulch, name: 'KitBed_SoilN',
+    }));
+    bedGroup.add(buildTerrainSlopedSurface({
+      x0: 1.60, x1: 5.26, z0: zKN - 0.60, z1: zKN - 0.52,
+      segX: 6, segZ: 1, yLift: 0.06, skirtDepth: 0.08, mat: mats.curbStone, name: 'KitBed_CurbN',
+    }));
+    bedGroup.add(buildTerrainSlopedSurface({
+      x0: xHE, x1: 5.22, z0: zKN, z1: EXTERIOR.porchZ0,
+      segX: 2, segZ: 6, yLift: 0.03, skirtDepth: 0.06, mat: mats.leafMulch, name: 'KitBed_SoilE',
+    }));
+    bedGroup.add(buildTerrainSlopedSurface({
+      x0: 5.18, x1: 5.26, z0: zKN - 0.60, z1: EXTERIOR.porchZ0,
+      segX: 1, segZ: 8, yLift: 0.06, skirtDepth: 0.08, mat: mats.curbStone, name: 'KitBed_CurbE',
+    }));
 
-    // Low perennials along North Kitchen border
     [2.15, 2.95, 3.85, 4.62].forEach((px, i) => {
       const tuft = createOrganicShrub({ rx: 0.24, ry: 0.14, rz: 0.20, mat: i % 2 === 0 ? mats.shrubDarkGreen : mats.shrubGreen, seed: 601 + i, name: `KitBed_NPlant_${i}` });
-      tuft.position.set(px, GARDEN.groundY + 0.03, -8.44);
+      tuft.position.set(px, getLotGroundY(px, zKN - 0.28) + 0.03, zKN - 0.28);
       bedGroup.add(tuft);
     });
-    // Prominent rounded evergreen dome bush at NE Kitchen corner (gar_02, gar_20!)
     const kitCornerBush = createOrganicShrub({ rx: 0.44, ry: 0.42, rz: 0.48, mat: mats.shrubGreen, seed: 615, name: 'Kitchen_NE_CornerBush' });
-    kitCornerBush.position.set(4.88, GARDEN.groundY + 0.03, -7.28);
+    kitCornerBush.position.set(4.90, getLotGroundY(4.90, zKN + 0.88) + 0.03, zKN + 0.88);
     bedGroup.add(kitCornerBush);
 
-    // Low bronze-copper creeping cotoneaster groundcover directly South of corner bush under Kitchen window (gar_20!)
     const kitCopper = createOrganicShrub({ rx: 0.34, ry: 0.20, rz: 0.52, mat: mats.shrubCopper, seed: 622, name: 'Kitchen_EastCotoneaster' });
-    kitCopper.position.set(4.86, GARDEN.groundY + 0.03, -5.05);
+    kitCopper.position.set(4.88, getLotGroundY(4.88, -5.05) + 0.03, -5.05);
     bedGroup.add(kitCopper);
 
-    // Low spreading dark-green juniper hugging the South side of Porch #45 (gar_15, gar_17, cal_east_south!)
     const porchSouthBush = createOrganicShrub({ rx: 0.36, ry: 0.26, rz: 0.34, mat: mats.shrubDarkGreen, seed: 630, name: 'Porch_SouthJuniper' });
-    porchSouthBush.position.set(4.92, GARDEN.groundY + 0.02, -1.58);
+    porchSouthBush.position.set(4.94, getLotGroundY(4.94, EXTERIOR.porchZ1 + 0.27) + 0.02, EXTERIOR.porchZ1 + 0.27);
     bedGroup.add(porchSouthBush);
     root.add(bedGroup);
 
-    // 4f. East Front Lawn Ornamental Oval Shrub Island (gar_15_east_island.jpg, gar_17, cal_east_south.jpg!)
+    // 4f. East Front Lawn Ornamental Oval Shrub Island (on gently sloped East front lawn!)
     const islGroup = new THREE.Group();
     islGroup.name = 'EastFrontLawn_ShrubIsland';
-    islGroup.position.set(7.22, GARDEN.groundY, 1.05);
+    islGroup.position.set(7.22, getLotGroundY(7.22, 1.05), 1.05);
 
     // Organic oval dark-mulch island bed
     const islBed = makeMesh(new THREE.CylinderGeometry(1.0, 1.06, 0.065, 24), mats.leafMulch, 'ShrubIsland_MulchBed');
@@ -1346,8 +1598,8 @@ export function buildGardenScene() {
     }
     root.add(islGroup);
 
-    // 4g. South Gable Wall Dormant Climbing Rose Base Plantings directly beneath BOTH Diamond Trellises (ext_04!)
-    [-1.65, 2.25].forEach((tx, ti) => {
+    // 4g. South Gable Wall Dormant Climbing Rose Base Plantings directly beneath BOTH Diamond Trellises
+    [EXTERIOR.ridgeX - 2.05, EXTERIOR.ridgeX + 2.05].forEach((tx, ti) => {
       root.add(createTwigCluster({
         x: tx, z: EXTERIOR.zHouseS + 0.20, rx: 0.48, rz: 0.15, count: 11, minH: 0.58, maxH: 1.48, splay: 0.14,
         soilMat: mats.leafMulch, caneMat: mats.caneBrown, leafMat: ti === 0 ? mats.shrubDarkGreen : null,
@@ -1355,36 +1607,36 @@ export function buildGardenScene() {
       }));
     });
 
-    // 4h. Sculpted Multi-Tier Winter Trees + South Lawn Sapling Whip (gar_12, gar_13, gar_14, gar_22!)
-    // Large stately mature deciduous tree on South-East lawn (gar_13, gar_14!)
+    // 4h. Sculpted Multi-Tier Winter Trees + South Lawn Sapling Whip (exact LiDAR cluster centers + video cross-check!)
+    // Large stately mature deciduous tree on the deep South lawn (LiDAR cluster n=41: X=-0.54, Z=+13.69!)
     root.add(createWinterTree({
-      x: 2.15, z: 9.85, height: 6.1, spread: 2.6, trunkR: 0.17, style: 'deciduous',
+      x: -0.54, z: 13.70, height: 6.2, spread: 2.8, trunkR: 0.17, style: 'deciduous',
       barkMat: mats.bark, soilMat: mats.leafMulch, seed: 901, name: 'SouthLawn_BigDeciduousTree',
     }));
     // Tiny slender young sapling whip 1.1 m West of South tree trunk (gar_13, gar_14!)
     const whip = makeMesh(new THREE.CylinderGeometry(0.006, 0.012, 1.18, 6), mats.bark, 'SouthLawn_SaplingWhip');
-    whip.position.set(1.02, GARDEN.groundY + 0.59, 9.95);
+    whip.position.set(-1.64, getLotGroundY(-1.64, 13.80) + 0.59, 13.80);
     whip.rotation.z = 0.05;
     root.add(whip);
 
-    // Gnarled low wide-spreading apple tree on SW lawn (gar_12_west_apple_tree.jpg!)
+    // Gnarled low wide-spreading apple tree near South Thuja hedge (LiDAR cluster n=17: X=-9.47, Z=+15.15 — gar_12, gar_14!)
     root.add(createWinterTree({
-      x: -9.60, z: 7.80, height: 2.25, spread: 1.95, trunkR: 0.13, style: 'apple',
+      x: -9.50, z: 15.15, height: 2.35, spread: 2.05, trunkR: 0.13, style: 'apple',
       barkMat: mats.bark, soilMat: mats.leafMulch, seed: 902, name: 'WestLawn_GnarledAppleTree',
     }));
 
-    // Young V-forked pruned fruit tree with vertical wooden support stake on West lawn (gar_22_west_trees.jpg!)
+    // Young V-forked pruned fruit tree with vertical wooden support stake in SW quadrant (LiDAR cluster n=4: X=-11.65, Z=+10.77 — gar_22!)
     root.add(createWinterTree({
-      x: -10.85, z: 3.70, height: 2.05, spread: 1.25, trunkR: 0.095, style: 'young_fruit',
+      x: -11.65, z: 10.77, height: 2.05, spread: 1.25, trunkR: 0.095, style: 'young_fruit',
       barkMat: mats.bark, soilMat: mats.leafMulch, stakeMat: mats.weatheredTimber, seed: 903, name: 'WestLawn_YoungFruitTree',
     }));
   }
 
   // ==================== 5. EXACT-SCALE CALIBRATION VEHICLES ON DRIVEWAY ====================
-  // Metallic Crimson Hyundai IONIQ 6 (4.855 m) parked nose-in directly before Garage Door (gar_01, gar_02, gar_21!)
-  root.add(createHyundaiIoniq6(3.85, -11.05, Math.PI, mats));
-  // Polar White Citroën C3 (3.996 m) parked nose-in facing WNW beside Kitchen corner & Porch #45 (gar_15..20!)
-  root.add(createCitroenC3(7.25, -5.28, Math.PI - 0.08, mats));
+  // Metallic Crimson Hyundai IONIQ 6 (4.855 m) parked nose-in directly before Garage Door (Z = -11.35)
+  root.add(createHyundaiIoniq6(3.68, -11.35, Math.PI, mats));
+  // Polar White Citroën C3 (3.996 m) parked nose-in facing WNW beside Kitchen corner & Porch #45
+  root.add(createCitroenC3(7.28, -5.28, Math.PI - 0.08, mats));
 
   return { root };
 }

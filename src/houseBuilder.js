@@ -3,9 +3,9 @@ import { buildRoomScene, ROOM } from './roomBuilder.js';
 import { buildMainFloorScene, HOUSE } from './mainFloorBuilder.js';
 import { buildNorthWingScene, NORTH } from './northWingBuilder.js';
 import { buildExteriorRoofAndGarage, EXTERIOR } from './exteriorRoofAndGarageBuilder.js';
-import { buildGardenScene, GARDEN } from './gardenBuilder.js';
+import { buildGardenScene, GARDEN, getLotGroundY } from './gardenBuilder.js';
 
-export { ROOM, HOUSE, NORTH, EXTERIOR, GARDEN };
+export { ROOM, HOUSE, NORTH, EXTERIOR, GARDEN, getLotGroundY };
 
 export function buildHouseScene({ includeLights = true, exteriorRoofVisible = true } = {}) {
   const root = new THREE.Group();
@@ -22,10 +22,13 @@ export function buildHouseScene({ includeLights = true, exteriorRoofVisible = tr
   const northWing = buildNorthWingScene({ includeLights });
   mainFloorWrapper.add(northWing.root);
 
-  // 2. Upper Attic Loft Bedroom (IMG_0364.MP4) positioned directly above at Y = HOUSE.loftY (2.68m)
+  // 2. Upper Attic Loft Bedroom (IMG_0364.MP4) positioned directly above ridge (X=-0.15) at Y = HOUSE.loftY (2.66m)
+  // Aligned in Z so local notch (3.55..4.65) matches Main Floor stairwell (HOUSE.stairZ0=3.04 .. HOUSE.stairZ1=4.14)!
+  const atticOffsetX = -0.15;
+  const atticOffsetZ = HOUSE.stairZ1 - ROOM.length; // 4.14 - 4.65 = -0.51
   const attic = buildRoomScene({ includeLights, doorOpenAngle: 1.40 });
   attic.root.name = 'Attic_Loft_Floor';
-  attic.root.position.set(0, HOUSE.loftY, 0);
+  attic.root.position.set(atticOffsetX, HOUSE.loftY, atticOffsetZ);
   root.add(attic.root);
 
   // 3. Exterior Yellow Siding Facades, Full Black Tile Gable Roof + Solar Panels, Front Porch #45, Garage & Carport (IMG_0368.MP4)
@@ -79,6 +82,19 @@ export function buildHouseScene({ includeLights = true, exteriorRoofVisible = tr
       ],
       fanBlades: attic.refs.fanBlades,
       atticLamps: attic.refs.lamps,
+      doors: [
+        ...(attic.refs.doors || []).map((d) => ({
+          ...d,
+          center: [
+            d.center[0] + atticOffsetX,
+            d.center[1] + (d.yOffsetParent ? HOUSE.loftY : 0),
+            d.center[2] + atticOffsetZ,
+          ],
+        })),
+        ...(mainFloor.refs.doors || []),
+        ...(northWing.refs.doors || []),
+        ...(exterior.doors || []),
+      ],
     },
     lights: {
       attic: attic.lights,

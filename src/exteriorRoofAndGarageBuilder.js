@@ -10,25 +10,30 @@ import {
 } from './textures.js';
 import { HOUSE } from './mainFloorBuilder.js';
 import { NORTH } from './northWingBuilder.js';
+import { remapRoomGroup } from './roomRemapper.js';
 
-// Photogrammetry-calibrated Exterior & Garage Constants (meters, true 8.42 m main house width!)
+// Photogrammetry + LiDAR + User Tape-Measure Calibrated Exterior & Garage Constants (meters!)
+// Outer walls: 25 cm; E/W roof eaves: 49 cm; N/S gable overhang: 39 cm; Garage overhang: 38 cm!
 export const EXTERIOR = {
-  xHouseW: HOUSE.xMin - HOUSE.extT, // -3.91
-  xHouseE: HOUSE.xMax + HOUSE.extT, // +4.51 (Main house exterior width = 8.42 m!)
-  zHouseN: NORTH.zKitN - HOUSE.extT, // -8.16
-  zHouseS: HOUSE.zMax + HOUSE.extT, // +7.51 (Main house exterior length = 15.67 m!)
-  ridgeX: 0.30,                     // Centered on Main House (-3.91 + 4.51)/2
-  eaveY: 2.62,                      // Main house wall-plate eave height
-  ridgeY: 5.36,                     // Authentic 33.1-deg Swedish gable pitch (clears Attic Loft cleanly!)
-  xGarE: 1.01,                      // Garage front wall (recessed 3.50 m West of East house facade)
-  xGarW: -6.00,                     // Garage back wall (7.01 m deep!)
-  zGarS: NORTH.zUtilN,              // -9.65 (shared wall with 1.65 m wide Yellow Utility Corridor)
-  zGarN: -13.20,                    // North exterior wall of Garage (3.55 m wide!)
-  xCarportW: NORTH.xSunW,           // -8.80 (flush with Sunroom & Wooden Deck West edge!)
-  zCarportN: -11.30,                // North edge of Covered Firewood Carport
-  porchZ0: -4.15,                   // Front Porch #45 North edge (centered on Z = -3.00!)
-  porchZ1: -1.85,                   // Front Porch #45 South edge (2.30 m wide)
-  porchX1: 5.86,                    // Front Porch #45 East front edge (1.35 m deep)
+  xHouseW: HOUSE.xMin - HOUSE.extT, // -4.83
+  xHouseE: HOUSE.xMax + HOUSE.extT, // +4.53 (Main house exterior width = 9.36 m!)
+  zHouseN: NORTH.zKitN - HOUSE.extT, // -8.06
+  zHouseS: HOUSE.zMax + HOUSE.extT, // +7.56 (Main house exterior length = 15.62 m!)
+  ridgeX: -0.15,                    // Centered on Main House (-4.83 + 4.53)/2 = -0.15 (matches LiDAR -0.148 m!)
+  eaveY: 2.58,                      // Main house wall-plate eave height (above 2.40 m ceiling)
+  ridgeY: 4.86,                     // Exact 26.0-deg LiDAR gable pitch (5.00 m tile peak = 5.35 m above -0.35 m lawn!)
+  eaveOverhang: 0.49,               // User-measured exact side eave overhang excl. gutter (49 cm!)
+  gableOverhang: 0.39,              // User-measured exact N/S gable overhang excl. gutter (39 cm -> 16.40 m roof!)
+  garageOverhang: 0.38,             // User-measured exact garage roof overhang excl. gutter (38 cm!)
+  xGarE: NORTH.xUtilE + HOUSE.extT, // +0.80 (flush with Utility East exterior wall!)
+  xGarW: NORTH.xUtilW - HOUSE.extT, // -6.50 (flush with Utility West exterior wall -> 7.30 m outer / 6.80 m inner!)
+  zGarS: NORTH.zUtilN,              // -9.86 (shared 12 cm partition wall with Utility Corridor -> inner Garage face -9.98)
+  zGarN: -13.70,                    // North exterior wall of Garage (3.47 m inner depth; roof North edge -14.00 matches LiDAR -13.96!)
+  xCarportW: NORTH.xSunW,           // -9.88 (flush with Sunroom & Wooden Deck West edge!)
+  zCarportN: -12.10,                // North edge of Covered Firewood Carport (roof North edge -12.48 matches LiDAR -12.61!)
+  porchZ0: -4.14,                   // Front Porch #45 North edge (centered on Entry Door Z = -2.94!)
+  porchZ1: -1.74,                   // Front Porch #45 South edge (2.40 m wide)
+  porchX1: 5.88,                    // Front Porch #45 East front edge (1.35 m deep, matches LiDAR +5.84 m!)
 };
 
 function makeMesh(geo, mat, name = '') {
@@ -200,8 +205,8 @@ function addGooseneckDownspout(parent, { xWall, zPos, outDir = 1, eaveOut = 0.44
   neck.rotation.z = Math.atan2(dx, -dy);
   parent.add(neck);
 
-  // Main vertical black steel downspout pipe hugging corner board
-  const pipeBotY = 0.14;
+  // Main vertical black steel downspout pipe hugging corner board down to -0.14 m siding line
+  const pipeBotY = -0.12;
   const pipeH = kneeY - pipeBotY;
   const vert = makeMesh(new THREE.CylinderGeometry(0.036, 0.036, pipeH, 10), blackMat, `${name}_VertPipe`);
   vert.position.set(xPipe, pipeBotY + pipeH / 2, zPos);
@@ -214,9 +219,9 @@ function addGooseneckDownspout(parent, { xWall, zPos, outDir = 1, eaveOut = 0.44
     parent.add(cl);
   });
 
-  // White PVC ground stormwater sleeve rising from plinth/gravel (ext_06, cal_south_gable!)
-  const pvc = makeMesh(new THREE.CylinderGeometry(0.044, 0.044, 0.32, 12), whitePvcMat, `${name}_GroundPVC`);
-  pvc.position.set(xPipe, 0.01, zPos);
+  // White PVC ground stormwater sleeve embedding deep into -0.35 m sloped lawn/gravel plinth
+  const pvc = makeMesh(new THREE.CylinderGeometry(0.044, 0.044, 0.44, 12), whitePvcMat, `${name}_GroundPVC`);
+  pvc.position.set(xPipe, -0.32, zPos);
   parent.add(pvc);
 }
 
@@ -373,6 +378,7 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
   const fullRoofGroup = new THREE.Group();
   fullRoofGroup.name = 'Full_House_Exterior_Roof';
   root.add(fullRoofGroup);
+  const extDoors = [];
 
   const exteriorFacades = { east: null, west: null, south: null, north: null };
   const facadesGroup = new THREE.Group();
@@ -401,26 +407,26 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
     const g = new THREE.Group();
     g.name = 'Facade_East_Yellow';
     const xE = EXTERIOR.xHouseE + 0.01;
-    // Grey concrete plinth + subtle crawlspace vent grilles (ext_06!)
-    const plinth = makeMesh(new THREE.BoxGeometry(0.05, 0.30, EXTERIOR.zHouseS - EXTERIOR.zHouseN), mats.concretePlinth, 'Plinth_East');
-    plinth.position.set(xE, 0.01, (EXTERIOR.zHouseN + EXTERIOR.zHouseS) / 2);
+    // Deep grey concrete crawlspace foundation plinth (-0.52 .. -0.08 m) + crawlspace vent grilles!
+    const plinth = makeMesh(new THREE.BoxGeometry(0.06, 0.44, EXTERIOR.zHouseS - EXTERIOR.zHouseN), mats.concretePlinth, 'Plinth_East');
+    plinth.position.set(xE, -0.30, (EXTERIOR.zHouseN + EXTERIOR.zHouseS) / 2);
     g.add(plinth);
     [5.65, 2.06, -5.85].forEach((vz, vi) => {
       const vent = makeMesh(new THREE.BoxGeometry(0.018, 0.11, 0.20), mats.awningSilver, `Plinth_VentE_${vi}`);
-      vent.position.set(xE + 0.025, 0.02, vz);
+      vent.position.set(xE + 0.03, -0.22, vz);
       g.add(vent);
     });
 
     const eastOps = [
-      { s0: -6.65, s1: -5.25, y0: 0.82, y1: 2.06, twinBay: true, hasAwning: true },   // Kitchen Twin-Bay Window + Awning (gar_19, cal_east_porch!)
-      { s0: -3.50, s1: -2.50, y0: 0.00, y1: 2.08 },                                    // Front Entry Door
-      { s0: -1.04, s1: -0.20, y0: 0.88, y1: 2.04, twinBay: false, hasAwning: false },  // Main Bath Window (cal_east_porch!)
-      { s0: 1.44, s1: 2.68, y0: 0.82, y1: 2.06, twinBay: false, hasAwning: false },    // Dining Hall Window (synced with interior East wall AC/console bay! ext_07, st_a_04!)
-      { s0: 5.15, s1: 6.25, y0: 0.82, y1: 2.06, twinBay: false, hasAwning: true },     // Bedroom 1 Window + Awning (ext_06, ext_07!)
+      { s0: -6.71, s1: -5.31, y0: 0.82, y1: 2.06, twinBay: true, hasAwning: true },   // Kitchen Twin-Bay Window + Awning
+      { s0: -3.44, s1: -2.44, y0: -0.01, y1: 2.08 },                                   // Front Entry Door
+      { s0: -0.58, s1: 0.26, y0: 0.88, y1: 2.04, twinBay: false, hasAwning: false },   // Main Bath Window
+      { s0: 1.82, s1: 3.06, y0: 0.82, y1: 2.06, twinBay: false, hasAwning: false },    // Dining Hall Window
+      { s0: 4.82, s1: 5.92, y0: 0.82, y1: 2.06, twinBay: false, hasAwning: true },     // Bedroom 1 Window + Awning
     ];
     g.add(buildSidingSkin({
       axis: 'z', fixedPos: xE, start: EXTERIOR.zHouseN, end: EXTERIOR.zHouseS,
-      yBottom: 0.14, yTop: EXTERIOR.eaveY, openings: eastOps, material: mats.yellowSiding, namePrefix: 'Siding_East',
+      yBottom: -0.10, yTop: EXTERIOR.eaveY, openings: eastOps, material: mats.yellowSiding, namePrefix: 'Siding_East',
     }));
 
     // Crisp white Swedish window casings, dark drip sills, outer sash frames, twin Kitchen mullion & awnings!
@@ -434,37 +440,38 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
       });
     });
 
-    // Crisp white corner boards & authentic gooseneck black downspouts with white PVC ground sleeves (ext_06, cal_south_gable, gar_02!)
+    // Crisp white corner boards & authentic gooseneck black downspouts with white PVC ground sleeves
     [EXTERIOR.zHouseN + 0.06, EXTERIOR.zHouseS - 0.06].forEach((cz, i) => {
-      const cb = makeMesh(new THREE.BoxGeometry(0.05, EXTERIOR.eaveY - 0.12, 0.14), mats.whiteTrim, `CornerBoard_E_${i}`);
-      cb.position.set(xE + 0.015, EXTERIOR.eaveY / 2 + 0.06, cz);
+      const cb = makeMesh(new THREE.BoxGeometry(0.05, EXTERIOR.eaveY + 0.10, 0.14), mats.whiteTrim, `CornerBoard_E_${i}`);
+      cb.position.set(xE + 0.015, (EXTERIOR.eaveY - 0.10) / 2, cz);
       g.add(cb);
       addGooseneckDownspout(g, {
-        xWall: xE, zPos: cz + (i === 0 ? 0.12 : -0.12), outDir: 1, eaveOut: 0.44, gutterY: 2.34,
+        xWall: xE, zPos: cz + (i === 0 ? 0.12 : -0.12), outDir: 1, eaveOut: EXTERIOR.eaveOverhang, gutterY: 2.34,
         blackMat: mats.blackGutter, whitePvcMat: mats.whiteTrim, name: `Downspout_E_${i}`,
       });
     });
 
-    // Upgraded Outdoor White Heat-Pump Condenser Unit on twin pads + slatted fan grille + conduit (cal_east_porch, ext_08!)
-    const hpZ = 0.28;
+    // Upgraded Outdoor White Heat-Pump Condenser Unit sitting solidly on -0.35 m East gravel pad!
+    const hpZ = 0.88;
+    const hpBaseY = -0.35;
     const hp = makeMesh(new THREE.BoxGeometry(0.32, 0.56, 0.78), mats.whiteTrim, 'Exterior_HeatPump_Condenser');
-    hp.position.set(xE + 0.22, 0.34, hpZ);
+    hp.position.set(xE + 0.22, hpBaseY + 0.34, hpZ);
     g.add(hp);
     [-0.24, 0.24].forEach((fz, fi) => {
       const foot = makeMesh(new THREE.BoxGeometry(0.36, 0.06, 0.09), mats.blackGutter, `HeatPump_Foot_${fi}`);
-      foot.position.set(xE + 0.22, 0.03, hpZ + fz);
+      foot.position.set(xE + 0.22, hpBaseY + 0.03, hpZ + fz);
       g.add(foot);
     });
     const hpFanBg = makeMesh(new THREE.CylinderGeometry(0.21, 0.21, 0.02, 20), mats.blackGutter, 'HeatPump_FanRecess');
     hpFanBg.rotation.z = Math.PI / 2;
-    hpFanBg.position.set(xE + 0.382, 0.34, hpZ + 0.12);
+    hpFanBg.position.set(xE + 0.382, hpBaseY + 0.34, hpZ + 0.12);
     g.add(hpFanBg);
     const hpFanRing = makeMesh(new THREE.TorusGeometry(0.20, 0.012, 8, 20), mats.awningSilver, 'HeatPump_FanGrilleRing');
     hpFanRing.rotation.y = Math.PI / 2;
-    hpFanRing.position.set(xE + 0.394, 0.34, hpZ + 0.12);
+    hpFanRing.position.set(xE + 0.394, hpBaseY + 0.34, hpZ + 0.12);
     g.add(hpFanRing);
     const hpConduit = makeMesh(new THREE.BoxGeometry(0.08, 0.07, 0.38), mats.whiteTrim, 'HeatPump_RefrigerantTrunk');
-    hpConduit.position.set(xE + 0.06, 0.22, hpZ - 0.54);
+    hpConduit.position.set(xE + 0.06, hpBaseY + 0.22, hpZ - 0.54);
     g.add(hpConduit);
 
     exteriorFacades.east = g;
@@ -476,34 +483,33 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
     const g = new THREE.Group();
     g.name = 'Facade_West_Yellow';
     const xW = EXTERIOR.xHouseW - 0.01;
-    const plinth = makeMesh(new THREE.BoxGeometry(0.05, 0.30, EXTERIOR.zHouseS - EXTERIOR.zHouseN), mats.concretePlinth, 'Plinth_West');
-    plinth.position.set(xW, 0.01, (EXTERIOR.zHouseN + EXTERIOR.zHouseS) / 2);
+    const plinth = makeMesh(new THREE.BoxGeometry(0.06, 0.44, EXTERIOR.zHouseS - EXTERIOR.zHouseN), mats.concretePlinth, 'Plinth_West');
+    plinth.position.set(xW, -0.30, (EXTERIOR.zHouseN + EXTERIOR.zHouseS) / 2);
     g.add(plinth);
 
     const westOps = [
-      { s0: -7.35, s1: -6.40, y0: 0.88, y1: 2.02 }, // Blue Laundry Window (inside Sunroom)
-      { s0: -4.70, s1: -3.85, y0: 0.00, y1: 2.06 }, // Living Room Glass Patio Door
-      { s0: -3.78, s1: -1.42, y0: 0.78, y1: 2.06 }, // Living Room 2-Bay Square Panoramic Windows
-      { s0: 1.10, s1: 2.45, y0: 0.82, y1: 2.06 },   // Teen Bedroom Window
-      { s0: 4.65, s1: 6.00, y0: 0.82, y1: 2.06 },   // Master Bedroom Window
+      { s0: -7.11, s1: -6.16, y0: 0.88, y1: 2.02 }, // Blue Laundry Window (inside Sunroom)
+      { s0: -3.82, s1: -2.97, y0: -0.01, y1: 2.06 }, // Living Room Glass Patio Door
+      { s0: -2.90, s1: -0.54, y0: 0.78, y1: 2.06 }, // Living Room 2-Bay Square Panoramic Windows
+      { s0: 1.52, s1: 2.87, y0: 0.82, y1: 2.06 },   // Teen Bedroom Window
+      { s0: 4.78, s1: 6.13, y0: 0.82, y1: 2.06 },   // Master Bedroom Window
     ];
     g.add(buildSidingSkin({
       axis: 'z', fixedPos: xW, start: EXTERIOR.zHouseN, end: EXTERIOR.zHouseS,
-      yBottom: 0.14, yTop: EXTERIOR.eaveY, openings: westOps, material: mats.yellowSiding, namePrefix: 'Siding_West',
+      yBottom: -0.10, yTop: EXTERIOR.eaveY, openings: westOps, material: mats.yellowSiding, namePrefix: 'Siding_West',
     }));
 
     // Crisp white casing around Living Room Patio Door
     addExteriorWindowTrim(g, {
-      axis: 'z', fixedPos: xW - 0.015, s0: -4.70, s1: -3.85, y0: 0.02, y1: 2.06,
+      axis: 'z', fixedPos: xW - 0.015, s0: -3.82, s1: -2.97, y0: 0.02, y1: 2.06,
       mat: mats.whiteTrim, name: 'ExtPatioTrim_W',
     });
 
-    // Detailed exterior white casings, dark drip sills, outer sash trims, twin Living panoramic mullion & silver awnings on Teen/Master (ext_02, ext_03!)
-    // (Single unified 2x3 Living & 2x2 Teen/Master muntins + transparent glass live mid-wall — zero double mullions!)
+    // Detailed exterior white casings, dark drip sills, outer sash trims, twin Living panoramic mullion & silver awnings on Teen/Master
     [
-      { s0: -3.78, s1: -1.42, y0: 0.78, y1: 2.06, twinBay: true, hasAwning: false },
-      { s0: 1.10, s1: 2.45, y0: 0.82, y1: 2.06, twinBay: false, hasAwning: true },
-      { s0: 4.65, s1: 6.00, y0: 0.82, y1: 2.06, twinBay: false, hasAwning: true },
+      { s0: -2.90, s1: -0.54, y0: 0.78, y1: 2.06, twinBay: true, hasAwning: false },
+      { s0: 1.52, s1: 2.87, y0: 0.82, y1: 2.06, twinBay: false, hasAwning: true },
+      { s0: 4.78, s1: 6.13, y0: 0.82, y1: 2.06, twinBay: false, hasAwning: true },
     ].forEach((o, i) => {
       addExteriorWindowDetail(g, {
         axis: 'z', fixedPos: xW, outDir: -1, ...o,
@@ -513,27 +519,27 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
       });
     });
 
-    // SW white corner board & authentic gooseneck black downspout with white PVC ground sleeve (ext_03!)
-    const cbSW = makeMesh(new THREE.BoxGeometry(0.05, EXTERIOR.eaveY - 0.12, 0.14), mats.whiteTrim, 'CornerBoard_SW');
-    cbSW.position.set(xW - 0.015, EXTERIOR.eaveY / 2 + 0.06, EXTERIOR.zHouseS - 0.06);
+    // SW white corner board & authentic gooseneck black downspout with white PVC ground sleeve
+    const cbSW = makeMesh(new THREE.BoxGeometry(0.05, EXTERIOR.eaveY + 0.10, 0.14), mats.whiteTrim, 'CornerBoard_SW');
+    cbSW.position.set(xW - 0.015, (EXTERIOR.eaveY - 0.10) / 2, EXTERIOR.zHouseS - 0.06);
     g.add(cbSW);
     addGooseneckDownspout(g, {
-      xWall: xW, zPos: EXTERIOR.zHouseS - 0.18, outDir: -1, eaveOut: 0.44, gutterY: 2.34,
+      xWall: xW, zPos: EXTERIOR.zHouseS - 0.18, outDir: -1, eaveOut: EXTERIOR.eaveOverhang, gutterY: 2.34,
       blackMat: mats.blackGutter, whitePvcMat: mats.whiteTrim, name: 'Downspout_SW',
     });
 
     // Inside-corner black gooseneck downspout tucked between Brick Sunroom & Living Room patio door (ext_02!)
     addGooseneckDownspout(g, {
-      xWall: xW, zPos: -4.80, outDir: -1, eaveOut: 0.36, gutterY: 2.32,
+      xWall: xW, zPos: NORTH.zSunS + 0.05, outDir: -1, eaveOut: 0.40, gutterY: 2.36,
       blackMat: mats.blackGutter, whitePvcMat: mats.blackGutter, name: 'Downspout_SunroomCorner',
     });
 
     // Small round pale-grey outdoor wall sensor/light + thin vertical conduit above white deck bollard (ext_03, cal_west_full!)
     const wBox = makeMesh(new THREE.CylinderGeometry(0.065, 0.065, 0.045, 14), mats.awningSilver, 'WestWall_RoundJunction');
     wBox.rotation.z = Math.PI / 2;
-    wBox.position.set(xW - 0.025, 1.56, -0.58);
+    wBox.position.set(xW - 0.025, 1.56, NORTH.zDeckS - 0.78);
     const wWire = makeMesh(new THREE.CylinderGeometry(0.008, 0.008, 1.52, 6), mats.whiteTrim, 'WestWall_BollardConduit');
-    wWire.position.set(xW - 0.018, 0.80, -0.58);
+    wWire.position.set(xW - 0.018, 0.80, NORTH.zDeckS - 0.78);
     g.add(wBox, wWire);
 
     exteriorFacades.west = g;
@@ -546,18 +552,18 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
     g.name = 'Facade_South_Yellow';
     const zS = EXTERIOR.zHouseS + 0.01;
     const w = EXTERIOR.xHouseE - EXTERIOR.xHouseW;
-    const plinth = makeMesh(new THREE.BoxGeometry(w, 0.30, 0.05), mats.concretePlinth, 'Plinth_South');
-    plinth.position.set(EXTERIOR.ridgeX, 0.01, zS);
+    const plinth = makeMesh(new THREE.BoxGeometry(w, 0.44, 0.06), mats.concretePlinth, 'Plinth_South');
+    plinth.position.set(EXTERIOR.ridgeX, -0.30, zS);
     g.add(plinth);
     g.add(buildSidingSkin({
       axis: 'x', fixedPos: zS, start: EXTERIOR.xHouseW, end: EXTERIOR.xHouseE,
-      yBottom: 0.14, yTop: EXTERIOR.eaveY, material: mats.yellowSiding, namePrefix: 'Siding_South',
+      yBottom: -0.10, yTop: EXTERIOR.eaveY, material: mats.yellowSiding, namePrefix: 'Siding_South',
     }));
 
     // Crisp white corner boards on both South gable edges (SW & SE)
     [EXTERIOR.xHouseW + 0.06, EXTERIOR.xHouseE - 0.06].forEach((cx, i) => {
-      const cb = makeMesh(new THREE.BoxGeometry(0.14, EXTERIOR.eaveY - 0.12, 0.05), mats.whiteTrim, `CornerBoard_S_${i}`);
-      cb.position.set(cx, EXTERIOR.eaveY / 2 + 0.06, zS + 0.015);
+      const cb = makeMesh(new THREE.BoxGeometry(0.14, EXTERIOR.eaveY + 0.10, 0.05), mats.whiteTrim, `CornerBoard_S_${i}`);
+      cb.position.set(cx, (EXTERIOR.eaveY - 0.10) / 2, zS + 0.015);
       g.add(cb);
     });
 
@@ -567,7 +573,7 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
     g.add(bellyS);
 
     // TWO Open Weathered-Brown Diamond-Lattice Climbing Trellises on South Gable Wall (ext_04_south_gable_trellis.jpg!)
-    [-1.65, 2.25].forEach((tx, ti) => {
+    [EXTERIOR.ridgeX - 2.05, EXTERIOR.ridgeX + 2.05].forEach((tx, ti) => {
       const tr = createDiamondTrellis({
         width: 1.06, height: 1.66, frameMat: mats.trellisWood, latticeMat: mats.trellisWood, name: `South_DiamondTrellis_${ti}`,
       });
@@ -584,17 +590,17 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
     const g = new THREE.Group();
     g.name = 'Facade_North_Yellow';
     const zN = EXTERIOR.zHouseN - 0.01;
-    const plinth = makeMesh(new THREE.BoxGeometry(EXTERIOR.xHouseE - EXTERIOR.xGarE, 0.30, 0.05), mats.concretePlinth, 'Plinth_North');
-    plinth.position.set((EXTERIOR.xGarE + EXTERIOR.xHouseE) / 2, 0.01, zN);
+    const plinth = makeMesh(new THREE.BoxGeometry(EXTERIOR.xHouseE - EXTERIOR.xGarE, 0.44, 0.06), mats.concretePlinth, 'Plinth_North');
+    plinth.position.set((EXTERIOR.xGarE + EXTERIOR.xHouseE) / 2, -0.30, zN);
     g.add(plinth);
     g.add(buildSidingSkin({
       axis: 'x', fixedPos: zN, start: EXTERIOR.xGarE, end: EXTERIOR.xHouseE,
-      yBottom: 0.14, yTop: EXTERIOR.eaveY, material: mats.yellowSiding, namePrefix: 'Siding_North',
+      yBottom: -0.10, yTop: EXTERIOR.eaveY, material: mats.yellowSiding, namePrefix: 'Siding_North',
     }));
 
-    // Crisp white NE corner board + horizontal gable belly-band (midjebräda — gar_02, ext_01!)
-    const cbNE = makeMesh(new THREE.BoxGeometry(0.14, EXTERIOR.eaveY - 0.12, 0.05), mats.whiteTrim, 'CornerBoard_NE_NorthFace');
-    cbNE.position.set(EXTERIOR.xHouseE - 0.06, EXTERIOR.eaveY / 2 + 0.06, zN - 0.015);
+    // Crisp white NE corner board + horizontal gable belly-band
+    const cbNE = makeMesh(new THREE.BoxGeometry(0.14, EXTERIOR.eaveY + 0.10, 0.05), mats.whiteTrim, 'CornerBoard_NE_NorthFace');
+    cbNE.position.set(EXTERIOR.xHouseE - 0.06, (EXTERIOR.eaveY - 0.10) / 2, zN - 0.015);
     const bellyN = makeMesh(new THREE.BoxGeometry(EXTERIOR.xHouseE - EXTERIOR.xGarE + 0.06, 0.075, 0.07), mats.yellowTrim, 'North_GableBellyBand');
     bellyN.position.set((EXTERIOR.xGarE + EXTERIOR.xHouseE) / 2, EXTERIOR.eaveY - 0.02, zN - 0.025);
     g.add(cbNE, bellyN);
@@ -619,17 +625,17 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
     hoseLoop2.position.set(EXTERIOR.xGarE + 0.13, 1.02, -8.40);
     g.add(hoseBracket, hoseLoop1, hoseLoop2);
 
-    // Half-moon galvanized metal boot-scraper grate doormat outside Utility Back Door (ext_01!)
+    // Half-moon galvanized metal boot-scraper grate doormat outside Utility Back Door (Z = -9.18!)
     const uGrate = makeMesh(new THREE.CylinderGeometry(0.38, 0.38, 0.024, 18, 1, false, 0, Math.PI), mats.awningSilver, 'Utility_BootGrateMat');
-    uGrate.position.set(EXTERIOR.xGarE + 0.06, -0.105, -9.00);
+    uGrate.position.set(EXTERIOR.xGarE + 0.06, -0.105, -9.18);
     uGrate.castShadow = false;
     g.add(uGrate);
 
     // Exterior black & clear-glass wall lantern sconce between Utility Back Door & Garage Door (ext_01!)
     const uLampBase = makeMesh(new THREE.BoxGeometry(0.06, 0.18, 0.09), mats.blackGutter, 'Utility_SconceBase');
-    uLampBase.position.set(EXTERIOR.xGarE + 0.05, 1.98, -9.66);
+    uLampBase.position.set(EXTERIOR.xGarE + 0.05, 1.98, -9.84);
     const uLampGlobe = makeMesh(new THREE.CylinderGeometry(0.065, 0.055, 0.14, 12), mats.warmBulb, 'Utility_SconceGlobe');
-    uLampGlobe.position.set(EXTERIOR.xGarE + 0.10, 2.04, -9.66);
+    uLampGlobe.position.set(EXTERIOR.xGarE + 0.10, 2.04, -9.84);
     g.add(uLampBase, uLampGlobe);
 
     exteriorFacades.north = g;
@@ -638,16 +644,16 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
 
   // ==================== 2. FULL MAIN HOUSE GABLE ROOF, SOFFITS, SOLAR PANELS, VELUX, CHIMNEY & VENTS ====================
   {
-    const halfSpan = (EXTERIOR.xHouseE - EXTERIOR.xHouseW) / 2; // 4.21 m
-    const eaveOverhang = 0.44;
-    const gableOverhang = 0.42;
-    const rise = EXTERIOR.ridgeY - EXTERIOR.eaveY; // 2.74 m
-    const pitch = Math.atan2(rise, halfSpan);      // 33.1 deg
+    const halfSpan = (EXTERIOR.xHouseE - EXTERIOR.xHouseW) / 2; // 4.68 m
+    const eaveOverhang = EXTERIOR.eaveOverhang;                 // 0.49 m (exact tape measurement!)
+    const gableOverhang = EXTERIOR.gableOverhang;               // 0.39 m (exact tape measurement -> 16.40 m roof!)
+    const rise = EXTERIOR.ridgeY - EXTERIOR.eaveY;              // 2.44 m
+    const pitch = Math.atan2(rise, halfSpan);                   // 27.5 deg (matches LiDAR 26-27 deg!)
     const roofZ0 = EXTERIOR.zHouseN - gableOverhang;
     const roofZ1 = EXTERIOR.zHouseS + gableOverhang;
     const roofLen = roofZ1 - roofZ0;
-    const slopeRun = halfSpan + eaveOverhang;
-    const slopeLen = slopeRun / Math.cos(pitch);
+    const slopeRun = halfSpan + eaveOverhang;                   // 5.17 m
+    const slopeLen = slopeRun / Math.cos(pitch);                // 5.83 m
     const rT = 0.16;
 
     // Gable end yellow siding triangles (North & South) + attic apex vent louvers + crisp white bargeboards!
@@ -740,56 +746,58 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
     }
 
     // Photogrammetry-Calibrated BLACK SOLAR PANEL ARRAYS (exact 1.13m x 1.72m portrait modules!)
-    // WEST SLOPE (ext_02, ext_03, cal_west_full, cal_west_south):
-    // 1. North array (2 portrait panels side-by-side in lower row above Sunroom/Living Room)
+    // WEST SLOPE: 2-panel North array + 7-col lower row + 4 upper panels cleanly South of VELUX skylight!
     [-5.48, -4.33].forEach((pz, i) => {
-      mountOnRoofSlope(-1, 1.64, pz, 1.72, 1.13, 0.045, mats.solarPanel, `Solar_West_N_${i}`);
+      mountOnRoofSlope(-1, 1.65, pz, 1.72, 1.13, 0.045, mats.solarPanel, `Solar_West_N_${i}`);
     });
-    // 2. South main array: 7 portrait columns lower row + 4 upper row columns cleanly South of VELUX skylight!
-    const westCols = [-1.25, -0.10, 1.05, 2.20, 3.35, 4.50, 5.65];
+    const westCols = [-1.46, -0.31, 0.84, 1.99, 3.14, 4.29, 5.44];
     westCols.forEach((pz, i) => {
-      mountOnRoofSlope(-1, 1.64, pz, 1.72, 1.13, 0.045, mats.solarPanel, `Solar_West_Low_${i}`);
+      mountOnRoofSlope(-1, 1.65, pz, 1.72, 1.13, 0.045, mats.solarPanel, `Solar_West_Low_${i}`);
       if (i >= 3) {
-        mountOnRoofSlope(-1, 3.40, pz, 1.72, 1.13, 0.045, mats.solarPanel, `Solar_West_High_${i}`);
+        mountOnRoofSlope(-1, 3.55, pz, 1.72, 1.13, 0.045, mats.solarPanel, `Solar_West_High_${i}`);
       }
     });
-    // Exterior VELUX Skylight flush right beside upper solar row at Z = +1.05 (ext_03!)
-    mountOnRoofSlope(-1, 3.40, 1.05, 1.46, 1.16, 0.085, mats.blackGutter, 'Exterior_VELUX_Frame');
-    mountOnRoofSlope(-1, 3.40, 1.05, 1.28, 1.00, 0.10, mats.skylightGlass, 'Exterior_VELUX_Glass');
+    // Exterior VELUX Skylight aligned to Attic Loft interior skylight (atticOffsetZ=-0.51 + mid 1.35 -> Z = +0.84!)
+    mountOnRoofSlope(-1, 3.60, 0.84, 1.46, 1.16, 0.085, mats.blackGutter, 'Exterior_VELUX_Frame');
+    mountOnRoofSlope(-1, 3.60, 0.84, 1.28, 1.00, 0.10, mats.skylightGlass, 'Exterior_VELUX_Glass');
 
-    // EAST SLOPE SOLAR PANELS (ext_07, ext_08, cal_east_north, cal_east_south):
-    // Continuous 1.15 m portrait grid: 5 columns x 2 rows South of Porch #45 + 3 seamless upper-row panels above Porch!
+    // EAST SLOPE SOLAR PANELS: 5 columns x 2 rows South of Porch #45 + 3 seamless upper-row panels above Porch!
     [0.65, 1.80, 2.95, 4.10, 5.25].forEach((pz, i) => {
-      mountOnRoofSlope(1, 1.64, pz, 1.72, 1.13, 0.045, mats.solarPanel, `Solar_East_Low_${i}`);
-      mountOnRoofSlope(1, 3.40, pz, 1.72, 1.13, 0.045, mats.solarPanel, `Solar_East_High_${i}`);
+      mountOnRoofSlope(1, 1.65, pz, 1.72, 1.13, 0.045, mats.solarPanel, `Solar_East_Low_${i}`);
+      mountOnRoofSlope(1, 3.55, pz, 1.72, 1.13, 0.045, mats.solarPanel, `Solar_East_High_${i}`);
     });
     [-2.80, -1.65, -0.50].forEach((pz, i) => {
-      mountOnRoofSlope(1, 3.40, pz, 1.72, 1.13, 0.045, mats.solarPanel, `Solar_East_PorchTop_${i}`);
+      mountOnRoofSlope(1, 3.55, pz, 1.72, 1.13, 0.045, mats.solarPanel, `Solar_East_PorchTop_${i}`);
     });
 
-    // Prominent Tall Matte-Black Square Wood-Stove Chimney with Flared Roof Flashing & Rain Hood (ext_02, ext_03, ext_08, cal_east_north!)
-    const chimX = -0.32, chimZ = -1.65;
+    // Helper: exact outer roof surface elevation at any world X
+    const roofSurfaceY = (x) => EXTERIOR.ridgeY - Math.abs(x - EXTERIOR.ridgeX) * Math.tan(pitch) + rT * Math.cos(pitch);
+
+    // Prominent Tall Matte-Black Square Wood-Stove Chimney with Flared Roof Flashing & Rain Hood!
+    const chimX = -0.62, chimZ = -1.25;
+    const chimSurfY = roofSurfaceY(chimX);
     const chimFlashing = makeMesh(new THREE.BoxGeometry(0.56, 0.16, 0.56), mats.blackGutter, 'Exterior_ChimneyFlashing');
-    chimFlashing.position.set(chimX, 4.98, chimZ);
+    chimFlashing.position.set(chimX, chimSurfY - 0.04, chimZ);
     chimFlashing.rotation.z = pitch;
     const extChimney = makeMesh(new THREE.BoxGeometry(0.34, 1.48, 0.34), mats.blackGutter, 'Exterior_StoveChimney');
-    extChimney.position.set(chimX, 5.62, chimZ);
+    extChimney.position.set(chimX, chimSurfY + 0.62, chimZ);
     const chimCap = makeMesh(new THREE.BoxGeometry(0.42, 0.07, 0.42), mats.blackGutter, 'Exterior_ChimneyCap');
-    chimCap.position.set(chimX, 6.38, chimZ);
+    chimCap.position.set(chimX, chimSurfY + 1.38, chimZ);
     fullRoofGroup.add(chimFlashing, extChimney, chimCap);
 
-    // Two Authentic Black North Roof Ventilation Exhaust Stacks (gar_02_ioniq_garage.jpg, ext_02, gar_19!)
-    // 1. West slope square hooded exhaust vent right North of the 2-panel solar array (ext_02!)
+    // Two Authentic Black North Roof Ventilation Exhaust Stacks (computed from exact roofSurfaceY!)
+    const ventWX = -2.10, ventWSurfY = roofSurfaceY(ventWX);
     const ventWBase = makeMesh(new THREE.BoxGeometry(0.24, 0.44, 0.24), mats.blackGutter, 'RoofVent_WestExhaust');
-    ventWBase.position.set(-1.72, 4.22, -6.55);
+    ventWBase.position.set(ventWX, ventWSurfY + 0.14, -6.55);
     const ventWCap = makeMesh(new THREE.BoxGeometry(0.30, 0.08, 0.30), mats.blackGutter, 'RoofVent_WestCap');
-    ventWCap.position.set(-1.72, 4.46, -6.55);
+    ventWCap.position.set(ventWX, ventWSurfY + 0.38, -6.55);
     fullRoofGroup.add(ventWBase, ventWCap);
-    // 2. East slope black T-cap ventilation stack above Kitchen (gar_02, gar_19!)
+
+    const ventEX = 1.65, ventESurfY = roofSurfaceY(ventEX);
     const ventEPipe = makeMesh(new THREE.CylinderGeometry(0.065, 0.075, 0.52, 12), mats.blackGutter, 'RoofVent_EastStack');
-    ventEPipe.position.set(1.75, 4.66, -5.65);
+    ventEPipe.position.set(ventEX, ventESurfY + 0.20, -5.65);
     const ventETop = makeMesh(new THREE.BoxGeometry(0.26, 0.07, 0.16), mats.blackGutter, 'RoofVent_EastTCap');
-    ventETop.position.set(1.75, 4.94, -5.65);
+    ventETop.position.set(ventEX, ventESurfY + 0.48, -5.65);
     fullRoofGroup.add(ventEPipe, ventETop);
   }
 
@@ -803,57 +811,58 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
     const pW = pZ1 - pZ0;          // 2.30 m
     const pZMid = (pZ0 + pZ1) / 2; // -3.00
 
-    // Weathered light-cedar porch timber deck + 2 wide oiled-mahogany overhanging front steps (ext_09!)
-    const deck = makeMesh(new THREE.BoxGeometry(pD, 0.24, pW), mats.porchWood, 'Porch_TimberDeck');
-    deck.position.set(pX0 + pD / 2, 0.12, pZMid);
+    // Weathered light-cedar porch timber deck FLUSH with Front Entry Door sill (Y = -0.01 m, skirt down to -0.45 m!)
+    // + 2 wide oiled-mahogany front steps dropping cleanly onto the sloped -0.32 m mossy stone walkway (ext_09!)
+    const pDeckY = -0.01;
+    const deck = makeMesh(new THREE.BoxGeometry(pD, 0.44, pW), mats.porchWood, 'Porch_TimberDeck');
+    deck.position.set(pX0 + pD / 2, pDeckY - 0.22, pZMid);
     porchGroup.add(deck);
 
-    const step1 = makeMesh(new THREE.BoxGeometry(0.32, 0.13, 1.24), mats.porchStepWood, 'Porch_Step1');
-    step1.position.set(pX1 + 0.15, 0.115, pZMid);
+    const step1 = makeMesh(new THREE.BoxGeometry(0.32, 0.14, 1.24), mats.porchStepWood, 'Porch_Step1');
+    step1.position.set(pX1 + 0.15, pDeckY - 0.115 - 0.07, pZMid); // top at -0.125 m (clean 11.5 cm step!)
     porchGroup.add(step1);
-    const step2 = makeMesh(new THREE.BoxGeometry(0.34, 0.12, 1.24), mats.porchStepWood, 'Porch_Step2');
-    step2.position.set(pX1 + 0.44, -0.02, pZMid);
+    const step2 = makeMesh(new THREE.BoxGeometry(0.34, 0.14, 1.24), mats.porchStepWood, 'Porch_Step2');
+    step2.position.set(pX1 + 0.44, pDeckY - 0.225 - 0.07, pZMid); // top at -0.235 m (clean 9 cm above sloped walkway!)
     porchGroup.add(step2);
 
-    // 4 crisp white square porch columns (2 outer corners + 2 framing front entry steps) + wall pilasters!
-    const postH = 2.18;
+    // 4 crisp white square porch columns + wall pilasters rising from flush deck Y = -0.01 up to 2.38 m header
+    const postH = 2.39;
     [
       [pX1 - 0.07, pZ0 + 0.07], [pX1 - 0.07, pZ1 - 0.07],
       [pX1 - 0.07, pZMid - 0.56], [pX1 - 0.07, pZMid + 0.56],
       [pX0 + 0.05, pZ0 + 0.07], [pX0 + 0.05, pZ1 - 0.07],
     ].forEach(([px, pz], i) => {
       const post = makeMesh(new THREE.BoxGeometry(0.11, postH, 0.11), mats.whiteTrim, `Porch_Post_${i}`);
-      post.position.set(px, 0.24 + postH / 2, pz);
+      post.position.set(px, pDeckY + postH / 2, pz);
       porchGroup.add(post);
     });
 
-    // Authentic Swedish scalloped yellow balusters (hourglass cutouts!) inside chunky white railing frames (cal_east_porch, ext_10!)
+    // Authentic Swedish scalloped yellow balusters inside chunky white railing frames (above flush deck!)
     const balGeo = createScallopedBalusterGeo();
     [pZ0 + 0.07, pZ1 - 0.07].forEach((rz, side) => {
       const railTop = makeMesh(new THREE.BoxGeometry(pD, 0.085, 0.10), mats.whiteTrim, `Porch_SideRailTop_${side}`);
-      railTop.position.set(pX0 + pD / 2, 1.03, rz);
+      railTop.position.set(pX0 + pD / 2, pDeckY + 0.80, rz);
       const railBot = makeMesh(new THREE.BoxGeometry(pD, 0.14, 0.095), mats.whiteTrim, `Porch_SideRailBot_${side}`);
-      railBot.position.set(pX0 + pD / 2, 0.30, rz);
+      railBot.position.set(pX0 + pD / 2, pDeckY + 0.07, rz);
       porchGroup.add(railTop, railBot);
       for (let k = 0; k < 7; k++) {
         const bal = makeMesh(balGeo, mats.yellowTrim, `Porch_SideBal_${side}_${k}`);
-        bal.position.set(pX0 + 0.16 + k * 0.168, 0.67, rz);
+        bal.position.set(pX0 + 0.16 + k * 0.168, pDeckY + 0.44, rz);
         porchGroup.add(bal);
       }
     });
-    // Front left & right short railing wings flanking the entry steps (4 scalloped balusters each!)
     [[pZ0 + 0.07, pZMid - 0.56], [pZMid + 0.56, pZ1 - 0.07]].forEach(([zA, zB], side) => {
       const span = zB - zA;
       const zC = (zA + zB) / 2;
       const top = makeMesh(new THREE.BoxGeometry(0.10, 0.085, span), mats.whiteTrim, `Porch_FrontRailTop_${side}`);
-      top.position.set(pX1 - 0.07, 1.03, zC);
+      top.position.set(pX1 - 0.07, pDeckY + 0.80, zC);
       const bot = makeMesh(new THREE.BoxGeometry(0.095, 0.14, span), mats.whiteTrim, `Porch_FrontRailBot_${side}`);
-      bot.position.set(pX1 - 0.07, 0.30, zC);
+      bot.position.set(pX1 - 0.07, pDeckY + 0.07, zC);
       porchGroup.add(top, bot);
       for (let k = 0; k < 4; k++) {
         const bal = makeMesh(balGeo, mats.yellowTrim, `Porch_FrontBal_${side}_${k}`);
         bal.rotation.y = Math.PI / 2;
-        bal.position.set(pX1 - 0.07, 0.67, zA + 0.10 + k * 0.112);
+        bal.position.set(pX1 - 0.07, pDeckY + 0.44, zA + 0.10 + k * 0.112);
         porchGroup.add(bal);
       }
     });
@@ -912,29 +921,18 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
     pRidgeCap.position.set(pX0 + pD / 2 - 0.12, 2.42 + pRise + 0.04, pZMid);
     fullRoofGroup.add(pRidgeCap);
 
-    // Crisp white exterior front door casing + brushed chrome exterior handle & lock (ext_09, cal_east_porch!)
-    // (Single unified open-cutout 6-pane frosted glass & white muntins live in Front_Entry_Door — zero mismatched exterior glass!)
+    // Crisp white exterior front door casing down to flush porch deck Y = -0.01
     addExteriorWindowTrim(porchGroup, {
-      axis: 'z', fixedPos: pX0 + 0.022, s0: -3.50, s1: -2.50, y0: 0.24, y1: 2.08,
+      axis: 'z', fixedPos: pX0 + 0.022, s0: -3.44, s1: -2.44, y0: pDeckY, y1: 2.08,
       mat: mats.whiteTrim, name: 'Porch_FrontDoorExtCasing',
     });
-    // Brushed chrome exterior door handle & cylinder lock flush on exterior face of Front_Entry_Door (ext_09!)
-    const fDoorX = pX0 - 0.055;
-    const fHandle = makeMesh(new THREE.BoxGeometry(0.05, 0.022, 0.11), mats.chrome, 'Porch_DoorExtHandle');
-    fHandle.position.set(fDoorX + 0.035, 1.00, pZMid - 0.36);
-    const fLock = makeMesh(new THREE.CylinderGeometry(0.022, 0.022, 0.016, 12), mats.chrome, 'Porch_DoorExtLock');
-    fLock.rotation.z = Math.PI / 2;
-    fLock.position.set(fDoorX + 0.018, 1.12, pZMid - 0.38);
-    porchGroup.add(fHandle, fLock);
 
-    // Authentic Porch #45 Props (ext_09_porch_door_steps.jpg & ext_10_porch_sleds_rail.jpg!)
-    // 1. Half-moon black perforated rubber entry doormat flush at front door threshold
+    // Authentic Porch #45 Props resting cleanly on flush porch deck Y = -0.01 m!
     const pMat = makeMesh(new THREE.CylinderGeometry(0.40, 0.40, 0.016, 18, 1, false, 0, Math.PI), mats.blackGutter, 'Porch_HalfMoonDoormat');
-    pMat.position.set(pX0 + 0.05, 0.248, pZMid);
+    pMat.position.set(pX0 + 0.05, pDeckY + 0.008, pZMid);
     pMat.castShadow = false;
     porchGroup.add(pMat);
 
-    // 2. Black outdoor wall lantern sconce North of front door + small black doorbell button (ext_09, cal_east_porch!)
     const pLantern = makeMesh(new THREE.BoxGeometry(0.11, 0.20, 0.11), mats.blackGutter, 'Porch_WallLantern');
     pLantern.position.set(pX0 + 0.08, 1.98, pZMid - 0.62);
     const pLanternBulb = makeMesh(new THREE.BoxGeometry(0.075, 0.12, 0.075), mats.warmBulb, 'Porch_WallLanternBulb');
@@ -943,57 +941,57 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
     doorbell.position.set(pX0 + 0.025, 1.24, pZMid - 0.62);
     porchGroup.add(pLantern, pLanternBulb, doorbell);
 
-    // 3. Grey woven basket planter with winter evergreen sprigs & red berries on South-front corner (ext_09, cal_east_porch!)
     const basket = makeMesh(new THREE.CylinderGeometry(0.13, 0.10, 0.17, 14), mats.basketGrey, 'Porch_WinterBasket');
-    basket.position.set(pX1 - 0.34, 0.325, pZMid + 0.56);
+    basket.position.set(pX1 - 0.34, pDeckY + 0.085, pZMid + 0.56);
     const bSprig = makeMesh(new THREE.DodecahedronGeometry(0.15, 1), mats.pineGreen, 'Porch_BasketEvergreen');
     bSprig.scale.set(1.1, 0.72, 1.1);
-    bSprig.position.set(pX1 - 0.34, 0.44, pZMid + 0.56);
+    bSprig.position.set(pX1 - 0.34, pDeckY + 0.20, pZMid + 0.56);
     const bArch = makeMesh(new THREE.TorusGeometry(0.13, 0.012, 6, 16, Math.PI), mats.basketGrey, 'Porch_BasketHandle');
-    bArch.position.set(pX1 - 0.34, 0.41, pZMid + 0.56);
+    bArch.position.set(pX1 - 0.34, pDeckY + 0.17, pZMid + 0.56);
     porchGroup.add(basket, bSprig, bArch);
     [[-0.04, 0.05], [0.05, -0.02], [0.01, 0.06]].forEach(([bx, bz], bi) => {
       const ber = makeMesh(new THREE.SphereGeometry(0.022, 8, 8), mats.berryRed, `Porch_Berry_${bi}`);
-      ber.position.set(pX1 - 0.34 + bx, 0.46, pZMid + 0.56 + bz);
+      ber.position.set(pX1 - 0.34 + bx, pDeckY + 0.22, pZMid + 0.56 + bz);
       porchGroup.add(ber);
     });
 
-    // 4. Leaning wooden-handle outdoor push broom tucked into South-West porch corner (ext_09!)
     const broomHead = makeMesh(new THREE.BoxGeometry(0.28, 0.08, 0.065), mats.blackGutter, 'Porch_BroomHead');
-    broomHead.position.set(pX0 + 0.24, 0.28, pZ1 - 0.28);
+    broomHead.position.set(pX0 + 0.24, pDeckY + 0.04, pZ1 - 0.28);
     const broomHandle = makeMesh(new THREE.CylinderGeometry(0.014, 0.014, 1.38, 8), mats.porchWood, 'Porch_BroomHandle');
-    broomHandle.position.set(pX0 + 0.16, 0.94, pZ1 - 0.28);
+    broomHandle.position.set(pX0 + 0.16, pDeckY + 0.70, pZ1 - 0.28);
     broomHandle.rotation.z = 0.12;
     porchGroup.add(broomHead, broomHandle);
 
-    // 5. Stacked Hot-Pink over Turquoise Plastic Snow Sleds + Leaning Royal-Blue Saucer Disc Sled on North side (ext_10!)
     const sledTurq = makeMesh(new THREE.BoxGeometry(0.44, 0.10, 0.78), mats.sledTurquoise, 'Porch_TurquoiseSled');
-    sledTurq.position.set(pX0 + 0.64, 0.29, pZ0 + 0.44);
+    sledTurq.position.set(pX0 + 0.64, pDeckY + 0.05, pZ0 + 0.44);
     sledTurq.rotation.y = 0.16;
     const sledPink = makeMesh(new THREE.BoxGeometry(0.44, 0.12, 0.76), mats.sledPink, 'Porch_PinkSled');
-    sledPink.position.set(pX0 + 0.64, 0.38, pZ0 + 0.44);
+    sledPink.position.set(pX0 + 0.64, pDeckY + 0.14, pZ0 + 0.44);
     sledPink.rotation.y = 0.16;
     const sledBlue = makeMesh(new THREE.CylinderGeometry(0.29, 0.26, 0.045, 22), mats.sledBlue, 'Porch_BlueSnowDisc');
     sledBlue.rotation.x = 0.48;
     sledBlue.rotation.z = -0.32;
-    sledBlue.position.set(pX0 + 0.72, 0.56, pZ0 + 0.36);
+    sledBlue.position.set(pX0 + 0.72, pDeckY + 0.32, pZ0 + 0.36);
     porchGroup.add(sledTurq, sledPink, sledBlue);
   }
 
     // ==================== 4. ATTACHED GARAGE — INTERIOR & EXTERIOR (gar_in_01..14, gar_out_01..03!) ====================
   {
-    const xW = EXTERIOR.xGarW;  // -6.00
-    const xE = EXTERIOR.xGarE;  // +1.01
-    const zS = EXTERIOR.zGarS;  // -9.65 (Utility North wall inner face; outer Garage inner face = zS - wT = -9.81!)
-    const zN = EXTERIOR.zGarN;  // -13.20
-    const gW = xE - xW;         // 7.01 m
-    const gD = zS - zN;         // 3.55 m
-    const gH = 2.42;
-    const wT = 0.16;
-    const zInS = zS - wT;       // -9.81 (inner South wall face inside Garage)
-    const zInN = zN + wT / 2;   // -13.12 (inner North wall face inside Garage)
-    const xInE = xE - wT / 2;   // +0.93 (inner East wall face)
-    const xInW = xW + 0.02;     // -5.98 (inner West wall face)
+    const xW = EXTERIOR.xGarW;     // -6.50 (EXACT outer West siding face, flush with Utility West!)
+    const xE = EXTERIOR.xGarE;     // +0.80 (EXACT outer East siding face, flush with Utility East!)
+    const zS = EXTERIOR.zGarS;     // -9.86 (Utility North wall inner face; inner Garage face = zS - HOUSE.wallT = -9.98!)
+    const zN = EXTERIOR.zGarN;     // -13.70 (EXACT outer North siding face!)
+    const gW = xE - xW;            // 7.30 m outer width (6.80 m inner clear!)
+    const gD = zS - zN;            // 3.84 m (3.47 m inner clear!)
+    const gH = HOUSE.ceilH;        // 2.40 m exact ceiling height
+    const wT = HOUSE.extT;         // 0.25 m exact exterior wall thickness
+    const zInS = zS - HOUSE.wallT; // -9.98 (inner South wall face inside Garage)
+    const zInN = zN + wT;          // -13.45 (inner North wall face inside Garage)
+    const xInE = xE - wT;          // +0.55 (inner East wall face, flush with NORTH.xUtilE!)
+    const xInW = xW + wT;          // -6.25 (inner West wall face, flush with NORTH.xUtilW!)
+    const garDoorZ0 = -12.60;
+    const garDoorZ1 = -10.10;
+    const garDoorMidZ = -11.35;    // 2.50 m wide up-and-over door leaving 1.10 m North EV pilaster!
 
     const garMats = {
       floorConcrete: new THREE.MeshStandardMaterial({ name: 'Garage_WarmConcreteSlab', color: 0x9c9282, roughness: 0.90 }),
@@ -1017,120 +1015,137 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
       darkGreenBin: new THREE.MeshStandardMaterial({ name: 'Garage_DarkGreenBin', color: 0x26542c, roughness: 0.5 }),
     };
 
-    // --- 4a. GARAGE FLOOR, CONCRETE PLINTH & STRUCTURAL SHELL ---
-    const floor = makeMesh(new THREE.BoxGeometry(gW + wT, 0.16, gD + wT), garMats.floorConcrete, 'Garage_ConcreteFloor');
-    floor.position.set((xW + xE) / 2, -0.075, (zN + zS) / 2);
+    // --- 4a. GARAGE FLOOR (top flush at -0.12 m = real DTM garage threshold!), CONCRETE PLINTH & STRUCTURAL SHELL ---
+    const floor = makeMesh(new THREE.BoxGeometry(gW, 0.34, gD), garMats.floorConcrete, 'Garage_ConcreteFloor');
+    floor.position.set((xW + xE) / 2, -0.29, (zN + zS) / 2); // top at -0.12 m, solid base down to -0.46 m!
     floor.castShadow = false;
     garageGroup.add(floor);
 
-    // Soft layered damp concrete moisture patch in NE floor bay right before Home Battery & Garage Door (gar_in_02, gar_in_08!)
+    // Soft layered damp concrete moisture patch in NE floor bay right before Home Battery & Garage Door
     [
-      [0.18, -12.18, 0.76, 1.25, 0.85],
-      [0.08, -12.24, 0.52, 1.15, 0.90],
-      [0.32, -12.08, 0.42, 0.95, 1.10],
+      [-0.12, -12.48, 0.76, 1.25, 0.85],
+      [-0.22, -12.54, 0.52, 1.15, 0.90],
+      [0.02, -12.38, 0.42, 0.95, 1.10],
     ].forEach(([dx, dz, dr, sx, sz], di) => {
       const damp = makeMesh(new THREE.CircleGeometry(dr, 20), garMats.dampPatch, `Garage_FloorDampPatch_${di}`);
       damp.rotation.x = -Math.PI / 2;
       damp.scale.set(sx, sz, 1);
-      damp.position.set(dx, 0.005 + di * 0.001, dz);
+      damp.position.set(dx, -0.115 + di * 0.001, dz);
       damp.castShadow = false;
       garageGroup.add(damp);
     });
 
-    // Exterior grey concrete foundation plinth hugging North & West Garage walls (gar_out_02, gar_out_03!)
-    const plinthGarN = makeMesh(new THREE.BoxGeometry(gW + wT * 2, 0.28, 0.06), mats.concretePlinth, 'Garage_PlinthN');
-    plinthGarN.position.set((xW + xE) / 2, 0.00, zN - wT / 2 - 0.01);
-    const plinthGarW = makeMesh(new THREE.BoxGeometry(0.06, 0.28, (NORTH.zKitN - 0.16) - (zN - wT / 2)), mats.concretePlinth, 'Garage_PlinthW');
-    plinthGarW.position.set(xW - wT - 0.01, 0.00, ((NORTH.zKitN - 0.16) + (zN - wT / 2)) / 2);
+    // Exterior grey concrete foundation plinth hugging North & West Garage walls deep into sloped ground (-0.42 .. 0.04 m!)
+    const plinthGarN = makeMesh(new THREE.BoxGeometry(gW + 0.04, 0.46, 0.06), mats.concretePlinth, 'Garage_PlinthN');
+    plinthGarN.position.set((xW + xE) / 2, -0.19, zN - 0.01);
+    const plinthGarW = makeMesh(new THREE.BoxGeometry(0.06, 0.46, EXTERIOR.zHouseN - zN), mats.concretePlinth, 'Garage_PlinthW');
+    plinthGarW.position.set(xW - 0.01, -0.19, (EXTERIOR.zHouseN + zN) / 2);
     garageGroup.add(plinthGarN, plinthGarW);
 
-    // North Exterior Wall (Z = -13.20) with 2 high horizontal recessed windows (gar_out_02, gar_in_03, gar_in_09!)
+    // North Exterior Wall (outer Z = -13.70, inner Z = -13.45) with 2 high horizontal recessed windows
     const gNorthOps = [
-      { s0: -4.45, s1: -3.65, y0: 1.56, y1: 1.98 },
-      { s0: -2.15, s1: -1.35, y0: 1.56, y1: 1.98 },
+      { s0: -4.75, s1: -3.95, y0: 1.56, y1: 1.98 },
+      { s0: -2.45, s1: -1.65, y0: 1.56, y1: 1.98 },
     ];
     const nIn = buildSidingSkin({
-      axis: 'x', fixedPos: zN, start: xW - wT, end: xE + wT, yBottom: 0, yTop: gH,
+      axis: 'x', fixedPos: zN + wT / 2, start: xW, end: xE, yBottom: 0, yTop: gH,
       thickness: wT, openings: gNorthOps, material: mats.wallOffWhite, namePrefix: 'Garage_NorthWallIn',
     });
     const nOut = buildSidingSkin({
-      axis: 'x', fixedPos: zN - wT / 2 - 0.01, start: xW - wT, end: xE + wT, yBottom: 0.10, yTop: gH,
+      axis: 'x', fixedPos: zN - 0.01, start: xW, end: xE, yBottom: 0.10, yTop: gH,
       thickness: 0.02, openings: gNorthOps, material: mats.yellowSiding, namePrefix: 'Garage_NorthSiding',
     });
     garageGroup.add(nIn, nOut);
     gNorthOps.forEach((op, i) => {
       const win = makeMesh(new THREE.PlaneGeometry(op.s1 - op.s0, op.y1 - op.y0), mats.glassFrosted, `Garage_Win_${i}`);
-      win.position.set((op.s0 + op.s1) / 2, (op.y0 + op.y1) / 2, zN);
+      win.position.set((op.s0 + op.s1) / 2, (op.y0 + op.y1) / 2, zN + wT / 2);
       garageGroup.add(win);
-      // Dark exterior trim + dark metal drip sill + dark interior frame
-      addExteriorWindowTrim(garageGroup, { axis: 'x', fixedPos: zN - wT / 2 - 0.025, ...op, mat: mats.blackGutter, name: `GarWinF_${i}` });
+      addExteriorWindowTrim(garageGroup, { axis: 'x', fixedPos: zN - 0.025, ...op, mat: mats.blackGutter, name: `GarWinF_${i}` });
       addExteriorWindowTrim(garageGroup, { axis: 'x', fixedPos: zInN + 0.015, ...op, mat: mats.windowSashDark, name: `GarWinInF_${i}` });
       const sill = makeMesh(new THREE.BoxGeometry(op.s1 - op.s0 + 0.12, 0.022, 0.07), mats.blackGutter, `GarWinSill_${i}`);
-      sill.position.set((op.s0 + op.s1) / 2, op.y0 - 0.01, zN - wT / 2 - 0.04);
+      sill.position.set((op.s0 + op.s1) / 2, op.y0 - 0.01, zN - 0.04);
       garageGroup.add(sill);
     });
 
-    // Butter-yellow horizontal gable belly-band (midjebräda) + louvered NW wall vent on Garage North siding (gar_out_02, gar_out_03!)
-    const garBellyN = makeMesh(new THREE.BoxGeometry(gW + wT * 2 + 0.04, 0.068, 0.065), mats.yellowTrim, 'Garage_NorthBellyBand');
-    garBellyN.position.set((xW + xE) / 2, gH - 0.02, zN - wT / 2 - 0.025);
+    // Butter-yellow horizontal gable belly-band (midjebräda) + louvered NW wall vent on Garage North siding
+    const garBellyN = makeMesh(new THREE.BoxGeometry(gW + 0.06, 0.068, 0.065), mats.yellowTrim, 'Garage_NorthBellyBand');
+    garBellyN.position.set((xW + xE) / 2, gH - 0.02, zN - 0.025);
     const garWallVent = makeMesh(new THREE.BoxGeometry(0.18, 0.22, 0.025), mats.trellisWood, 'Garage_NWWallVent');
-    garWallVent.position.set(xW + 0.22, 2.08, zN - wT / 2 - 0.02);
+    garWallVent.position.set(xW + 0.34, 2.08, zN - 0.02);
     garageGroup.add(garBellyN, garWallVent);
 
-    // West Exterior Wall (X = -6.00, flush across Garage + Yellow Utility Corridor facing Carport!)
+    // West Exterior Wall (outer X = -6.50, flush across Garage + Yellow Utility Corridor facing Carport!)
     const wIn = makeMesh(new THREE.BoxGeometry(wT, gH, gD), mats.wallOffWhite, 'Garage_WestWallIn');
-    wIn.position.set(xW - wT / 2, gH / 2, (zN + zS) / 2);
-    const fullCarportWallD = (NORTH.zKitN - 0.16) - (zN - wT / 2);
+    wIn.position.set(xW + wT / 2, gH / 2, (zN + zS) / 2);
+    const fullCarportWallD = EXTERIOR.zHouseN - zN;
     const wOut = makeMesh(new THREE.BoxGeometry(0.02, gH, fullCarportWallD), mats.yellowSiding, 'Garage_WestSiding');
-    wOut.position.set(xW - wT - 0.01, gH / 2, ((NORTH.zKitN - 0.16) + (zN - wT / 2)) / 2);
+    wOut.position.set(xW - 0.01, gH / 2, (EXTERIOR.zHouseN + zN) / 2);
     garageGroup.add(wIn, wOut);
 
-    // East Front Wall (X = +1.01) with Dark-Brown Vertical-Grooved Up-and-Over Garage Door (2.50 x 2.04 m at Z = -11.10)
-    const garDoorOp = [{ s0: -12.35, s1: -9.85, y0: 0, y1: 2.04 }];
+    // East Front Wall (outer X = +0.80, flush with Utility East!) with Dark-Brown Up-and-Over Garage Door down to -0.12 m slab!
+    const garDoorOp = [{ s0: garDoorZ0, s1: garDoorZ1, y0: -0.12, y1: 1.98 }];
     const eIn = buildSidingSkin({
-      axis: 'z', fixedPos: xE, start: zN - wT, end: zS, yBottom: 0, yTop: gH,
+      axis: 'z', fixedPos: xE - wT / 2, start: zN, end: zS, yBottom: -0.12, yTop: gH,
       thickness: wT, openings: garDoorOp, material: mats.wallOffWhite, namePrefix: 'Garage_EastWallIn',
     });
     const eOut = buildSidingSkin({
-      axis: 'z', fixedPos: xE + wT / 2 + 0.01, start: zN - wT, end: zS, yBottom: 0.08, yTop: gH,
+      axis: 'z', fixedPos: xE + 0.01, start: zN, end: zS, yBottom: -0.12, yTop: gH,
       thickness: 0.02, openings: garDoorOp, material: mats.yellowSiding, namePrefix: 'Garage_EastSiding',
     });
     garageGroup.add(eIn, eOut);
 
-    // Grooved Dark-Brown Up-and-Over Garage Door + Dark Frame + Wide Brushed-Silver Lower Kick Plate (gar_out_01, gar_out_02!)
-    const gDoor = makeMesh(new THREE.BoxGeometry(0.08, 2.04, 2.48), garMats.garDoorWood, 'Garage_MainDoor');
-    gDoor.position.set(xE, 1.02, -11.10);
-    garageGroup.add(gDoor);
-    // Vertical shadow grooves across the garage door face
-    for (let s = -1.05; s <= 1.05; s += 0.21) {
-      const gr = makeMesh(new THREE.BoxGeometry(0.092, 1.88, 0.012), mats.windowSashDark, `GarDoor_Groove_${Math.round((s + 2) * 10)}`);
-      gr.position.set(xE, 1.08, -11.10 + s);
-      garageGroup.add(gr);
-    }
-    const gDoorKick = makeMesh(new THREE.BoxGeometry(0.095, 0.16, 2.48), mats.chrome, 'Garage_DoorKickPlate');
-    gDoorKick.position.set(xE + 0.01, 0.08, -11.10);
-    garageGroup.add(gDoorKick);
+    // Dark-wood 3-sided garage door jamb sealing the 2.50 x 2.10 m opening across full 25 cm wall
+    const garJambTop = makeMesh(new THREE.BoxGeometry(wT + 0.02, 0.045, 2.54), mats.windowSashDark, 'Garage_DoorJambTop');
+    garJambTop.position.set(xE - wT / 2, 1.98, garDoorMidZ);
+    [garDoorZ0 + 0.01, garDoorZ1 - 0.01].forEach((jz, ji) => {
+      const jb = makeMesh(new THREE.BoxGeometry(wT + 0.02, 2.12, 0.045), mats.windowSashDark, `Garage_DoorJamb_${ji}`);
+      jb.position.set(xE - wT / 2, 0.94, jz);
+      garageGroup.add(jb);
+    });
+    garageGroup.add(garJambTop);
 
-    // Exterior White Electrical Meter Cabinet + Black EV Wallbox + Figure-8 Coiled Charging Cable (gar_out_01, gar_out_02!)
+    // Grooved Dark-Brown Up-and-Over Garage Door mounted on an animated overhead pivot (bottom flush at -0.12 m!)
+    const garMainDoorPivot = new THREE.Group();
+    garMainDoorPivot.name = 'Garage_MainDoor_Pivot';
+    garMainDoorPivot.position.set(xE - wT / 2, 0.93, garDoorMidZ);
+    const gDoor = makeMesh(new THREE.BoxGeometry(0.08, 2.10, 2.50), garMats.garDoorWood, 'Garage_MainDoor');
+    garMainDoorPivot.add(gDoor);
+    for (let s = -1.05; s <= 1.05; s += 0.21) {
+      const gr = makeMesh(new THREE.BoxGeometry(0.092, 1.94, 0.012), mats.windowSashDark, `GarDoor_Groove_${Math.round((s + 2) * 10)}`);
+      gr.position.set(0, 0.06, s);
+      garMainDoorPivot.add(gr);
+    }
+    const gDoorKick = makeMesh(new THREE.BoxGeometry(0.095, 0.16, 2.50), mats.chrome, 'Garage_DoorKickPlate');
+    gDoorKick.position.set(0.01, -0.97, 0);
+    garMainDoorPivot.add(gDoorKick);
+    garageGroup.add(garMainDoorPivot);
+    extDoors.push({
+      id: 'Garage_MainDoor', label: 'Garageport',
+      pivot: garMainDoorPivot, type: 'overhead',
+      closedVal: 0, openVal: 1, isOpen: false,
+      baseX: xE - wT / 2, baseY: 0.93, baseZ: garDoorMidZ,
+      center: [xE - wT / 2, 1.0, garDoorMidZ], radius: 2.8,
+    });
+
+    // Exterior White Electrical Meter Cabinet + Black EV Wallbox + Coiled Charging Cable on North Pilaster (Z = -13.14)
     const meterBox = makeMesh(new THREE.BoxGeometry(0.05, 0.72, 0.56), mats.whiteTrim, 'Garage_ExteriorMeterBox');
-    meterBox.position.set(xE + wT / 2 + 0.03, 1.56, -12.74);
+    meterBox.position.set(xE + 0.03, 1.56, -13.14);
     garageGroup.add(meterBox);
     const evBox = makeMesh(new THREE.BoxGeometry(0.11, 0.25, 0.16), mats.blackGutter, 'EV_WallboxCharger');
-    evBox.position.set(xE + wT / 2 + 0.07, 1.02, -12.74);
+    evBox.position.set(xE + 0.07, 1.02, -13.14);
     garageGroup.add(evBox);
     [0.78, 0.62].forEach((cy, ci) => {
       const evCable = makeMesh(new THREE.TorusGeometry(0.21 - ci * 0.02, 0.013, 8, 20), mats.blackGutter, `EV_ChargingCable_${ci}`);
       evCable.rotation.y = Math.PI / 2;
       evCable.scale.set(0.82, 1.25, 1);
-      evCable.position.set(xE + wT / 2 + 0.06 + ci * 0.02, cy, -12.74);
+      evCable.position.set(xE + 0.06 + ci * 0.02, cy, -13.14);
       garageGroup.add(evCable);
     });
 
-    // TWO Leaning Winter Snow Shovels against Garage North Wall right beside NE white corner board (gar_out_02_north.jpg!)
-    // 1. Wide black Swedish snow scoop (snösläde) with silver blade edge & tall U-shaped galvanized push handle
+    // TWO Leaning Winter Snow Shovels against Garage North Wall right beside NE white corner board (at -0.14 m grade)
     const scoop = new THREE.Group();
     scoop.name = 'Garage_SwedishSnowScoop';
-    scoop.position.set(xE - 0.34, 0.02, zN - wT / 2 - 0.26);
+    scoop.position.set(xE - 0.38, -0.13, zN - 0.26);
     scoop.rotation.x = 0.28;
     const scoopPan = makeMesh(new THREE.BoxGeometry(0.74, 0.54, 0.12), mats.blackGutter, 'SnowScoop_Pan');
     scoopPan.position.set(0, 0.28, 0);
@@ -1147,30 +1162,49 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
     scoop.add(scoopPan, scoopLip, uTop);
     garageGroup.add(scoop);
 
-    // 2. Smaller black spade leaning directly West of the snow scoop (gar_out_02!)
     const spadeHead = makeMesh(new THREE.BoxGeometry(0.26, 0.32, 0.03), mats.blackGutter, 'Garage_SpadeBlade');
-    spadeHead.position.set(xE - 0.94, 0.16, zN - wT / 2 - 0.16);
+    spadeHead.position.set(xE - 0.98, 0.01, zN - 0.16);
     spadeHead.rotation.x = 0.14;
     const spadeShaft = makeMesh(new THREE.CylinderGeometry(0.015, 0.015, 1.18, 8), mats.blackGutter, 'Garage_SpadeShaft');
-    spadeShaft.position.set(xE - 0.94, 0.72, zN - wT / 2 - 0.08);
+    spadeShaft.position.set(xE - 0.98, 0.57, zN - 0.08);
     spadeShaft.rotation.x = 0.12;
     garageGroup.add(spadeHead, spadeShaft);
 
-    // White coiled extension/water hose lying on ground right at NW Garage corner (gar_out_03!)
+    // White coiled extension/water hose lying on ground right at NW Garage corner (-0.21 m grade)
     const nwHose = makeMesh(new THREE.TorusGeometry(0.24, 0.018, 8, 20), mats.whiteTrim, 'Garage_NWCoiledHose');
     nwHose.rotation.x = Math.PI / 2;
     nwHose.scale.set(1.4, 0.85, 1);
-    nwHose.position.set(xW - 0.38, -0.105, zN - 0.42);
+    nwHose.position.set(xW - 0.38, -0.20, zN - 0.42);
     garageGroup.add(nwHose);
 
-    // Crisp White Corner Boards on NE, SE & NW Garage corners (gar_out_02, gar_out_03!)
-    [[xE + wT / 2, zN - wT / 2], [xE + wT / 2, zS], [xW - wT / 2, zN - wT / 2]].forEach(([cx, cz], i) => {
+    // Crisp White Corner Boards on NE, SE & NW Garage corners
+    [[xE + 0.01, zN - 0.01], [xE + 0.01, zS], [xW - 0.01, zN - 0.01]].forEach(([cx, cz], i) => {
       const cb = makeMesh(new THREE.BoxGeometry(0.14, gH, 0.14), mats.whiteTrim, `GarCorner_${i}`);
       cb.position.set(cx, gH / 2, cz);
       garageGroup.add(cb);
     });
 
-    // --- 4b. GARAGE INTERIOR — SOLAR HUB, WORKBENCH, CABINETS, BIKES, LADDER & STORAGE (gar_in_01..14!) ---
+    // Garage-side South off-white plaster liner & Utility_GarageDoor casing/opener switch built directly in NEW coordinates!
+    garageGroup.add(buildSidingSkin({
+      axis: 'x', fixedPos: zInS - 0.008, start: xInW, end: xInE, yBottom: 0, yTop: gH,
+      thickness: 0.014, openings: [{ s0: -1.27, s1: -0.43, y0: 0, y1: 2.02 }],
+      material: mats.wallOffWhite, namePrefix: 'Garage_SouthOffWhiteLiner',
+    }));
+    addExteriorWindowTrim(garageGroup, { axis: 'x', fixedPos: zInS - 0.025, s0: -1.27, s1: -0.43, y0: 0.0, y1: 2.02, mat: mats.windowSashDark, name: 'GarSide_UtilDoorCasing' });
+    const openerSw = makeMesh(new THREE.BoxGeometry(0.09, 0.14, 0.03), mats.awningSilver, 'Garage_OpenerWallSwitch');
+    openerSw.position.set(-0.28, 1.56, zInS - 0.02);
+    garageGroup.add(openerSw);
+
+    // --- 4b. GARAGE INTERIOR — REMAP ALL WALL-ANCHORED & FLOOR PROPS CLEANLY INTO CALIBRATED 6.80 x 3.47 m BAY ---
+    const garageInteriorProps = new THREE.Group();
+    garageInteriorProps.name = 'Garage_Interior_Props';
+    garageGroup.add(garageInteriorProps);
+    {
+      const garageGroup = garageInteriorProps;
+      const zInS = -9.81;
+      const zInN = -13.12;
+      const xInE = 0.93;
+      const xInW = -5.98;
     // 1. NORTH-EAST SOLAR ENERGY HUB (mounted accurately on NORTH WALL + interior EV box on East wall — gar_in_02, gar_in_03, gar_in_08!)
     // White Solar Inverter on North wall with glowing green status bar + grey lower junction + twin vertical conduits
     const inv = makeMesh(new THREE.BoxGeometry(0.46, 0.56, 0.18), mats.whiteTrim, 'Garage_SolarInverter');
@@ -1337,21 +1371,7 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
     stepLad.rotation.z = -0.18;
     garageGroup.add(stepLad);
 
-    // 5. SOUTH WALL (Z = -9.81): OFF-WHITE GARAGE LINER, UTILITY DOORWAY, SE WORK GEAR & JERRYCANS, STACKED BOXES, YELLOW BAGS & TALL WHITE WARDROBE (gar_in_01..14!)
-    // Off-white plaster interior liner on Garage side of shared Utility South wall (gar_in_07, gar_in_14!)
-    garageGroup.add(buildSidingSkin({
-      axis: 'x', fixedPos: zInS - 0.008, start: xInW, end: xInE, yBottom: 0, yTop: gH,
-      thickness: 0.014, openings: [{ s0: -0.97, s1: -0.13, y0: 0, y1: 2.02 }],
-      material: mats.wallOffWhite, namePrefix: 'Garage_SouthOffWhiteLiner',
-    }));
-    // White Utility->Garage Door Leaf + Dark-Brown Casing + Wall Opener Switch at X = -0.55!
-    const garUtilDoor = makeMesh(new THREE.BoxGeometry(0.84, 2.02, 0.04), mats.whiteTrim, 'GarageSide_UtilityDoor');
-    garUtilDoor.position.set(-0.55, 1.01, zInS - 0.015);
-    garageGroup.add(garUtilDoor);
-    addExteriorWindowTrim(garageGroup, { axis: 'x', fixedPos: zInS - 0.025, s0: -0.97, s1: -0.13, y0: 0.0, y1: 2.02, mat: mats.windowSashDark, name: 'GarSide_UtilDoorCasing' });
-    const openerSw = makeMesh(new THREE.BoxGeometry(0.09, 0.14, 0.03), mats.awningSilver, 'Garage_OpenerWallSwitch');
-    openerSw.position.set(0.02, 1.56, zInS - 0.02);
-    garageGroup.add(openerSw);
+    // 5. SOUTH WALL PROPS (SE work gear, jerrycans, stacked moving boxes, yellow bags & tall white wardrobe)
 
     // SE Wall (East of Utility Door, X = 0.08 .. 0.88): hanging beige work jacket, orange-tipped tool, red fuel jerrycan & white bin (gar_in_07, gar_in_14!)
     const bJacket = makeMesh(new THREE.CylinderGeometry(0.11, 0.16, 0.82, 10), garMats.beigeJacket, 'Garage_SEWorkJacket');
@@ -1467,22 +1487,28 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
     const yCrate = makeMesh(new THREE.BoxGeometry(0.46, 0.34, 0.34), garMats.yellowCrate, 'Garage_YellowFloorCrate');
     yCrate.position.set(-3.75, 0.17, -10.62);
     garageGroup.add(yCrate);
+    }
+    remapRoomGroup(
+      garageInteriorProps,
+      { x0: -5.98, x1: 0.93, z0: -13.12, z1: -9.81 },
+      { x0: xInW, x1: xInE, z0: zInN, z1: zInS },
+      { ceilHDelta: gH - 2.42 }
+    );
+    garageInteriorProps.position.y = -0.12; // Rest all garage floor items cleanly on -0.12 m concrete slab!
 
-    // 7. OVERHEAD CEILING FLUORESCENT FIXTURES, WARM DOOR LAMP & GARAGE DOOR TRACKS/OPENER (gar_in_02, gar_in_04, gar_in_08, gar_in_11!)
-    // Twin overhead steel door tracks framing Z = -12.35 and -9.85 + center opener rail & motor box
-    [-12.36, -9.84].forEach((tz, ti) => {
+    // 7. OVERHEAD CEILING FLUORESCENT FIXTURES, WARM DOOR LAMP & GARAGE DOOR TRACKS/OPENER
+    [garDoorZ0 - 0.01, garDoorZ1 + 0.01].forEach((tz, ti) => {
       const trk = makeMesh(new THREE.BoxGeometry(2.65, 0.055, 0.045), mats.blackGutter, `Garage_DoorTrack_${ti}`);
       trk.position.set(xInE - 1.32, 2.16, tz);
       garageRoofGroup.add(trk);
     });
     const rail = makeMesh(new THREE.BoxGeometry(2.95, 0.05, 0.06), mats.chrome, 'Garage_OpenerRail');
-    rail.position.set(-0.55, 2.26, -11.10);
+    rail.position.set(xInE - 1.48, 2.24, garDoorMidZ);
     const opener = makeMesh(new THREE.BoxGeometry(0.44, 0.16, 0.24), mats.blackGutter, 'Garage_OpenerMotor');
-    opener.position.set(-2.05, 2.22, -11.10);
+    opener.position.set(xInE - 2.98, 2.20, garDoorMidZ);
     garageRoofGroup.add(rail, opener);
 
-    // Two long ceiling fluorescent strip fixtures + warm glowing square ceiling lamp near East Garage Door (gar_in_02, gar_in_04, gar_in_11!)
-    [[-3.85, -11.30], [-1.75, -11.65]].forEach(([fx, fz], fi) => {
+    [[-4.10, -11.65], [-2.00, -12.00]].forEach(([fx, fz], fi) => {
       const housing = makeMesh(new THREE.BoxGeometry(1.26, 0.06, 0.18), mats.whiteTrim, `Garage_FluorHousing_${fi}`);
       housing.position.set(fx, gH - 0.03, fz);
       const diffuser = makeMesh(new THREE.BoxGeometry(1.20, 0.03, 0.14), garMats.fluorLight, `Garage_FluorTube_${fi}`);
@@ -1490,34 +1516,34 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
       garageRoofGroup.add(housing, diffuser);
     });
     const doorLamp = makeMesh(new THREE.BoxGeometry(0.28, 0.08, 0.28), garMats.fluorLight, 'Garage_EastCeilingLamp');
-    doorLamp.position.set(-0.45, gH - 0.04, -11.10);
+    doorLamp.position.set(xInE - 1.38, gH - 0.04, garDoorMidZ);
     garageRoofGroup.add(doorLamp);
 
-    // --- 4c. GARAGE + UTILITY CORRIDOR PITCHED GABLE ROOF & GOOSENECK NE DOWNSPOUT (gar_out_01, gar_out_02, gar_out_03!) ---
-    const garCeil = makeMesh(new THREE.BoxGeometry(gW + wT, 0.06, gD + wT), mats.wallOffWhite, 'Garage_InteriorCeiling');
+    // --- 4c. GARAGE + UTILITY CORRIDOR PITCHED GABLE ROOF & GOOSENECK NE DOWNSPOUT ---
+    const garCeil = makeMesh(new THREE.BoxGeometry(gW, 0.06, gD), mats.wallOffWhite, 'Garage_InteriorCeiling');
     garCeil.position.set((xW + xE) / 2, gH + 0.03, (zN + zS) / 2);
     garCeil.castShadow = false;
     garageRoofGroup.add(garCeil);
 
-    const garHalfSpan = (xE - xW) / 2;   // 3.505 m
-    const garRidgeX = (xW + xE) / 2;     // -2.495 m
-    const garEaveY = 2.52;
-    const garRidgeY = 3.38;
-    const garRise = garRidgeY - garEaveY; // 0.86 m
+    const garHalfSpan = (xE - xW) / 2;            // 3.65 m
+    const garRidgeX = (xW + xE) / 2;              // -2.85 m
+    const garEaveY = 2.50;
+    const garRidgeY = 3.44;                       // Top ~3.56 m above ground (matches LiDAR 3.56 m!)
+    const garRise = garRidgeY - garEaveY;
     const garPitch = Math.atan2(garRise, garHalfSpan);
-    const garOverhangX = 0.42;
-    const garSlopeRun = garHalfSpan + garOverhangX; // 3.925 m
+    const garOverhangX = EXTERIOR.garageOverhang; // 0.38 m (exact user measurement!)
+    const garSlopeRun = garHalfSpan + garOverhangX;
     const garSlopeLen = garSlopeRun / Math.cos(garPitch);
-    const garRoofZ0 = zN - 0.36;
-    const garRoofZ1 = NORTH.zKitN - 0.16;
+    const garRoofZ0 = zN - 0.30;                  // -14.00 (matches LiDAR -13.96!)
+    const garRoofZ1 = EXTERIOR.zHouseN;           // -8.06 (joins cleanly against Main House North gable!)
     const garRoofLen = garRoofZ1 - garRoofZ0;
     const garRoofZMid = (garRoofZ0 + garRoofZ1) / 2;
     const grT = 0.12;
 
-    // North Yellow-Siding Gable Triangle + Twin Dark Slotted Peak Vents (gar_out_02_north.jpg!)
+    // North Yellow-Siding Gable Triangle + Twin Dark Slotted Peak Vents
     const gTriShape = new THREE.Shape();
-    gTriShape.moveTo(xW - wT, gH - 0.02);
-    gTriShape.lineTo(xE + wT, gH - 0.02);
+    gTriShape.moveTo(xW, gH - 0.02);
+    gTriShape.lineTo(xE, gH - 0.02);
     gTriShape.lineTo(garRidgeX, garRidgeY);
     gTriShape.closePath();
     const gTriGeo = new THREE.ExtrudeGeometry(gTriShape, { depth: 0.16, bevelEnabled: false });
@@ -1525,12 +1551,12 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
     for (let i = 0; i < gTriUv.count; i++) gTriUv.setXY(i, gTriUv.getX(i) * 0.35, gTriUv.getY(i) * 0.35);
     gTriUv.needsUpdate = true;
     const gTriMesh = makeMesh(gTriGeo, mats.yellowSiding, 'Garage_NorthGableTri');
-    gTriMesh.position.z = zN - wT / 2 - 0.01;
+    gTriMesh.position.z = zN - 0.01;
     garageRoofGroup.add(gTriMesh);
 
     [-0.22, 0.22].forEach((vx, vi) => {
       const pv = makeMesh(new THREE.BoxGeometry(0.11, 0.18, 0.03), mats.darkWoodDoor, `Garage_GablePeakVent_${vi}`);
-      pv.position.set(garRidgeX + vx, garRidgeY - 0.24, zN - wT / 2 - 0.02);
+      pv.position.set(garRidgeX + vx, garRidgeY - 0.24, zN - 0.02);
       garageRoofGroup.add(pv);
     });
 
@@ -1572,19 +1598,19 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
     garRidgeCap.position.set(garRidgeX, garRidgeY + 0.08, garRoofZMid);
     garageRoofGroup.add(garRidgeCap);
 
-    // Authentic S-Bend Gooseneck Black Downspout + White PVC Ground Sleeve at Garage NE Corner (gar_out_02_north.jpg!)
+    // Authentic S-Bend Gooseneck Black Downspout + White PVC Ground Sleeve at Garage NE Corner
     addGooseneckDownspout(garageGroup, {
-      xWall: xE + wT / 2, zPos: zN - wT / 2 + 0.06, outDir: 1, eaveOut: 0.42, gutterY: 2.38,
+      xWall: xE + 0.01, zPos: zN + 0.08, outDir: 1, eaveOut: garOverhangX, gutterY: 2.38,
       blackMat: mats.blackGutter, whitePvcMat: mats.whiteTrim, name: 'Garage_Downspout_NE',
     });
 
-    // --- 4d. SEPARATE LOWER COVERED FIREWOOD CARPORT LEAN-TO ROOF + EXPOSED RAFTERS (gar_out_03, gar_out_04, gar_out_05!) ---
-    const cpX0 = EXTERIOR.xCarportW - 0.16; // -8.96
-    const cpX1 = xW;                         // -6.00
-    const cpZ0 = EXTERIOR.zCarportN - 0.18;  // -11.48
-    const cpZ1 = NORTH.zKitN - 0.17;         // -8.17 (stops cleanly behind outer North face of Sunroom brick wall!)
-    const cpW = cpX1 - cpX0;                 // 2.96 m
-    const cpD = cpZ1 - cpZ0;                 // 3.48 m
+    // --- 4d. SEPARATE LOWER COVERED FIREWOOD CARPORT LEAN-TO ROOF + EXPOSED RAFTERS ---
+    const cpX0 = EXTERIOR.xCarportW - 0.38; // -10.26 (exact 38 cm overhang, matches LiDAR -10.51 incl. gutter!)
+    const cpX1 = xW;                         // -6.50
+    const cpZ0 = EXTERIOR.zCarportN - 0.38;  // -12.48 (matches LiDAR -12.61!)
+    const cpZ1 = EXTERIOR.zHouseN - 0.01;    // -8.07 (stops cleanly behind outer North face of Sunroom brick wall!)
+    const cpW = cpX1 - cpX0;
+    const cpD = cpZ1 - cpZ0;
     const cpSlope = 0.045;
 
     const cpRoof = makeMesh(new THREE.BoxGeometry(cpW, 0.10, cpD), mats.corrugatedRoof, 'Carport_LeanTo_Roof');
@@ -1616,45 +1642,46 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
     cpGutterN.position.set((cpX0 + cpX1) / 2, 2.27, cpZ0 - 0.06);
     garageRoofGroup.add(cpFasN, cpFasW, cpGutterN);
 
-    // Iconic black downspout dropping from Garage West gutter -> Carport gutter -> angling into Green Rain Barrel (gar_out_04!)
+    // Iconic black downspout dropping from Garage West gutter -> Carport gutter -> angling into Green Rain Barrel
     const dsDrop = makeMesh(new THREE.CylinderGeometry(0.036, 0.036, 0.34, 10), mats.blackGutter, 'Carport_UpperDropPipe');
     dsDrop.position.set(xW - 0.44, 2.46, cpZ0 - 0.06);
     garageRoofGroup.add(dsDrop);
     const dsAngled = makeMesh(new THREE.CylinderGeometry(0.034, 0.034, 1.35, 10), mats.blackGutter, 'Carport_AngledDownspout');
-    dsAngled.position.set(xW - 0.22, 1.72, cpZ0 - 0.44);
+    dsAngled.position.set(xW - 0.22, 1.94, cpZ0 - 0.44);
     dsAngled.rotation.x = 0.62;
-    const dsVert = makeMesh(new THREE.CylinderGeometry(0.034, 0.034, 1.15, 10), mats.blackGutter, 'Carport_BarrelDownspout');
-    dsVert.position.set(xW - 0.22, 0.68, cpZ0 - 0.82);
-    const dsBoot = makeMesh(new THREE.CylinderGeometry(0.042, 0.042, 0.24, 10), mats.whiteTrim, 'Carport_BarrelGroundPVC');
-    dsBoot.position.set(xW - 0.22, 0.02, cpZ0 - 0.82);
+    const dsVert = makeMesh(new THREE.CylinderGeometry(0.034, 0.034, 1.36, 10), mats.blackGutter, 'Carport_BarrelDownspout');
+    dsVert.position.set(xW - 0.22, 0.80, cpZ0 - 0.82);
+    const dsBoot = makeMesh(new THREE.CylinderGeometry(0.042, 0.042, 0.32, 10), mats.whiteTrim, 'Carport_BarrelGroundPVC');
+    dsBoot.position.set(xW - 0.22, 0.00, cpZ0 - 0.82);
     carportGroup.add(dsAngled, dsVert, dsBoot);
 
-    // ==================== 5. COVERED FIREWOOD CARPORT / LEAN-TO (gar_out_03, gar_out_04, gar_out_05!) ====================
+    // ==================== 5. COVERED FIREWOOD CARPORT / LEAN-TO (at true DTM -0.22 m paver grade!) ====================
     {
-      const x0 = EXTERIOR.xCarportW; // -8.80
-      const x1 = EXTERIOR.xGarW;     // -6.00
-      const z0 = EXTERIOR.zCarportN; // -11.30
-      const z1 = NORTH.zKitN - 0.16; // -8.16 (outer North face of Sunroom wall!)
+      const x0 = EXTERIOR.xCarportW; // -9.88
+      const x1 = EXTERIOR.xGarW;     // -6.50
+      const z0 = EXTERIOR.zCarportN; // -12.10
+      const z1 = EXTERIOR.zHouseN;   // -8.06 (outer North face of Sunroom wall!)
+      carportGroup.position.y = -0.22; // Rest carport pavers & props cleanly on real NW DTM ground grade!
 
-      // Concrete paver patio floor
-      const pavers = makeMesh(new THREE.BoxGeometry(x1 - x0 + 0.35, 0.06, (NORTH.zKitN - z0) + 0.35), mats.paverFloor, 'Carport_ConcretePavers');
-      pavers.position.set((x0 + x1) / 2 - 0.10, -0.02, (z0 + NORTH.zKitN) / 2 - 0.10);
+      // Concrete paver patio floor (thick skirt embedding down into sloped NW lawn!)
+      const pavers = makeMesh(new THREE.BoxGeometry(x1 - x0 + 0.35, 0.22, (NORTH.zKitN - z0) + 0.35), mats.paverFloor, 'Carport_ConcretePavers');
+      pavers.position.set((x0 + x1) / 2 - 0.10, -0.10, (z0 + NORTH.zKitN) / 2 - 0.10);
       pavers.castShadow = false;
       carportGroup.add(pavers);
 
-      // Butter-yellow vertical siding exterior cladding over the Carport-facing North face of Sunroom Brick Wall (gar_out_04, gar_out_05!)
-      const cpSouthSiding = makeMesh(new THREE.BoxGeometry(x1 - x0, gH - 0.12, 0.024), mats.yellowSiding, 'Carport_SouthYellowWall');
-      cpSouthSiding.position.set((x0 + x1) / 2, gH / 2 - 0.02, z1 - 0.015);
+      // Butter-yellow vertical siding exterior cladding over the Carport-facing North face of Sunroom Brick Wall
+      const cpSouthSiding = makeMesh(new THREE.BoxGeometry(x1 - x0, gH + 0.14, 0.024), mats.yellowSiding, 'Carport_SouthYellowWall');
+      cpSouthSiding.position.set((x0 + x1) / 2, gH / 2 + 0.10, z1 - 0.015);
       carportGroup.add(cpSouthSiding);
 
-      // Crisp white square corner column on concrete plinth supporting the Carport lean-to roof (gar_out_03!)
+      // Crisp white square corner column on concrete plinth supporting the Carport lean-to roof (rises to 2.28 m soffit!)
       const plinth = makeMesh(new THREE.BoxGeometry(0.24, 0.32, 0.24), mats.concretePlinth, 'Carport_PostPlinth');
       plinth.position.set(x0 + 0.18, 0.16, z0 + 0.18);
-      const post = makeMesh(new THREE.BoxGeometry(0.11, 2.02, 0.11), mats.whiteTrim, 'Carport_CornerPost');
-      post.position.set(x0 + 0.18, 1.28, z0 + 0.18);
+      const post = makeMesh(new THREE.BoxGeometry(0.11, 2.24, 0.11), mats.whiteTrim, 'Carport_CornerPost');
+      post.position.set(x0 + 0.18, 1.38, z0 + 0.18);
       carportGroup.add(plinth, post);
 
-      // Long Silver Aluminum Extension Ladder mounted horizontally high on Carport South Yellow Wall (gar_out_05!)
+      // Long Silver Aluminum Extension Ladder mounted horizontally high on Carport South Yellow Wall
       const ladGroup = new THREE.Group();
       ladGroup.name = 'Carport_WallAluminumLadder';
       ladGroup.position.set((x0 + x1) / 2 + 0.05, 1.88, z1 - 0.09);
@@ -1670,15 +1697,13 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
       }
       carportGroup.add(ladGroup);
 
-      // MASSIVE Split Birch Firewood Wall Stacked on Wooden Euro-Pallet + Crumpled Blue Tarp Top (gar_out_04, gar_out_05!)
+      // MASSIVE Split Birch Firewood Wall Stacked on Wooden Euro-Pallet + Crumpled Blue Tarp Top
       const fwGroup = new THREE.Group();
       fwGroup.name = 'Carport_SplitFirewoodStack';
-      fwGroup.position.set(-7.18, 0.01, -8.82); // along South wall (Z = -8.18 .. -9.45) & East side!
-      // Wooden Euro-pallet base
+      fwGroup.position.set(x1 - 1.18, 0.01, z1 - 0.68);
       const palBase = makeMesh(new THREE.BoxGeometry(1.88, 0.12, 0.92), garMats.palletWood, 'Firewood_EuroPallet');
       palBase.position.y = 0.06;
       fwGroup.add(palBase);
-      // Dense stacked courses of split pale-birch logs (varied log radii, tones & staggered ends!)
       for (let row = 0; row < 11; row++) {
         const yRow = 0.18 + row * 0.135;
         const cols = row % 2 === 0 ? 11 : 10;
@@ -1694,23 +1719,22 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
           fwGroup.add(log);
         }
       }
-      // Crumpled bright-blue waterproof tarp tucked across East/top end of firewood stack (gar_out_04, gar_out_05!)
       const tarpMain = makeMesh(new THREE.BoxGeometry(0.95, 0.08, 0.96), mats.blueTarp, 'Carport_BlueTarp');
       tarpMain.position.set(0.48, 1.66, 0.02);
       tarpMain.rotation.z = -0.08;
       fwGroup.add(tarpMain);
       carportGroup.add(fwGroup);
 
-      // Spare Upright Wooden Euro-Pallet leaning against South-West Carport wall (gar_out_05 far right!)
+      // Spare Upright Wooden Euro-Pallet leaning against South-West Carport wall
       const sparePal = makeMesh(new THREE.BoxGeometry(0.14, 1.15, 0.82), garMats.palletWood, 'Carport_LeaningEuroPallet');
       sparePal.position.set(x0 + 0.14, 0.58, z1 - 0.52);
       sparePal.rotation.z = -0.16;
       carportGroup.add(sparePal);
 
-      // Weathered Wooden Garden Potting Bench holding Large & Small White Flower Pots (gar_out_04, gar_out_05!)
+      // Weathered Wooden Garden Potting Bench holding Large & Small White Flower Pots
       const potBench = new THREE.Group();
       potBench.name = 'Carport_PottingBench';
-      potBench.position.set(-6.98, 0.01, -10.18);
+      potBench.position.set(x1 - 1.02, 0.01, z0 + 1.48);
       const pbTop = makeMesh(new THREE.BoxGeometry(0.98, 0.05, 0.48), mats.trellisWood, 'PotBench_Top');
       pbTop.position.y = 0.52;
       potBench.add(pbTop);
@@ -1726,10 +1750,10 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
       potBench.add(bigWhitePot, smallWhitePot);
       carportGroup.add(potBench);
 
-      // Grey Steel Wheelbarrow (skottkärra) with Pink Handle Grips + Black Round Perforated Leaf Basket Inside (gar_out_05!)
+      // Grey Steel Wheelbarrow (skottkärra) with Pink Handle Grips + Black Leaf Basket Inside
       const wb = new THREE.Group();
       wb.name = 'Carport_Wheelbarrow';
-      wb.position.set(-7.88, 0.01, -10.02);
+      wb.position.set(x0 + 1.25, 0.01, z0 + 1.65);
       wb.rotation.y = 0.42;
       const wbTub = makeMesh(new THREE.CylinderGeometry(0.36, 0.24, 0.28, 12), garMats.wbGrey, 'WB_Tub');
       wbTub.scale.set(1.22, 1, 0.88);
@@ -1748,7 +1772,6 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
         leg.position.set(-0.22, 0.19, hz * 0.85);
         wb.add(hBar, grip, leg);
       });
-      // Black perforated plastic leaf basket perched cleanly atop the wheelbarrow rim (gar_out_05!)
       const leafBkt = makeMesh(new THREE.CylinderGeometry(0.22, 0.16, 0.24, 16, 1, true), mats.blackGutter, 'WB_BlackLeafBasket');
       leafBkt.material = mats.blackGutter.clone();
       leafBkt.material.side = THREE.DoubleSide;
@@ -1760,14 +1783,14 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
       wb.add(wbTub, wbWheel, leafBkt, leafBktBot);
       carportGroup.add(wb);
 
-      // Loose Lumber Planks stacked flat on pavers + Two Round Concrete Parasol Umbrella Base Weights (gar_out_04, gar_out_05!)
+      // Loose Lumber Planks stacked flat on pavers + Two Round Concrete Parasol Base Weights
       [0, 0.12, 0.24].forEach((oz, li) => {
         const plk = makeMesh(new THREE.BoxGeometry(1.35, 0.045, 0.10), garMats.palletWood, `Carport_LoosePlank_${li}`);
-        plk.position.set(-7.62, 0.035, -10.55 + oz);
+        plk.position.set(x0 + 1.55, 0.035, z0 + 0.92 + oz);
         plk.rotation.y = 0.08;
         carportGroup.add(plk);
       });
-      [[-8.58, -10.82], [-8.48, -9.35]].forEach(([ux, uz], ui) => {
+      [[x0 + 0.28, z0 + 0.68], [x0 + 0.38, z1 - 1.25]].forEach(([ux, uz], ui) => {
         const base = makeMesh(new THREE.CylinderGeometry(0.24, 0.26, 0.075, 18), mats.concretePlinth, `Carport_ParasolBase_${ui}`);
         base.position.set(ux, 0.05, uz);
         const tube = makeMesh(new THREE.CylinderGeometry(0.028, 0.028, 0.26, 10), mats.awningSilver, `Carport_ParasolTube_${ui}`);
@@ -1775,14 +1798,13 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
         carportGroup.add(base, tube);
       });
 
-      // Green Rainwater Barrel with Domed Lid + Open Diamond Wooden Trellis + Leaning Spades & Rakes against Garage West Wall (gar_out_04, gar_out_05!)
+      // Green Rainwater Barrel + Open Diamond Trellis + Leaning Spades & Rakes against Garage West Wall
       const barrel = makeMesh(new THREE.CylinderGeometry(0.32, 0.27, 0.78, 18), mats.greenBarrel, 'Carport_GreenRainBarrel');
       barrel.position.set(x1 - 0.42, 0.39, z0 - 0.48);
       const barrelLid = makeMesh(new THREE.CylinderGeometry(0.30, 0.35, 0.06, 18), mats.greenBarrel, 'Carport_RainBarrelLid');
       barrelLid.position.set(x1 - 0.42, 0.80, z0 - 0.48);
       carportGroup.add(barrel, barrelLid);
 
-      // Authentic Open Crisscross Diamond Trellis leaning beside Rain Barrel (gar_out_04, gar_out_05!)
       const cpTrellis = createDiamondTrellis({
         width: 0.64, height: 1.48, frameMat: mats.darkWoodDoor, latticeMat: mats.darkWoodDoor, name: 'Carport_OpenDiamondTrellis',
       });
@@ -1790,8 +1812,7 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
       cpTrellis.position.set(x1 - 0.22, 0.76, z0 - 0.04);
       carportGroup.add(cpTrellis);
 
-      // 3 Long-handled garden spades & rakes leaning against Garage West yellow wall inside Carport (gar_out_04, gar_out_05!)
-      [[-10.85, mats.blackGutter], [-10.52, garMats.blueBox], [-10.22, mats.trellisWood]].forEach(([tz, tm], ti) => {
+      [[z0 + 0.52, mats.blackGutter], [z0 + 0.88, garMats.blueBox], [z0 + 1.22, mats.trellisWood]].forEach(([tz, tm], ti) => {
         const sh = makeMesh(new THREE.CylinderGeometry(0.014, 0.014, 1.32, 8), tm, `Carport_GardenTool_${ti}`);
         sh.position.set(x1 - 0.22, 0.66, tz);
         sh.rotation.z = -0.08;
@@ -1804,11 +1825,12 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
   const lights = {};
   if (includeLights) {
     const garL = new THREE.PointLight(0xfff4dd, 2.8, 9.2, 1.35);
-    garL.position.set(-1.60, 2.22, -11.40);
+    garL.position.set(-1.90, 2.20, -11.75);
     const garL2 = new THREE.PointLight(0xf6f9ff, 2.2, 8.0, 1.4);
-    garL2.position.set(-4.10, 2.22, -11.40);
+    garL2.position.set(-4.40, 2.20, -11.75);
     garageGroup.add(garL, garL2);
     lights.garage = garL;
+    lights.garage2 = garL2;
   }
 
   return {
@@ -1820,6 +1842,7 @@ export function buildExteriorRoofAndGarage({ includeLights = true } = {}) {
     porchGroup,
     garageGroup,
     carportGroup,
+    doors: extDoors,
     lights,
   };
 }

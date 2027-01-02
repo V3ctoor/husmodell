@@ -11,21 +11,22 @@ import {
   createSkyGlassTexture,
 } from './textures.js';
 
-// Room Architectural Dimensions (meters, calibrated from IKEA MALM 160x48x78 & MARKUS chair)
+// Room Architectural Dimensions (meters, calibrated from user tape-measure 72.5 cm door + SfM + LiDAR roof)
 export const ROOM = {
-  width: 2.80,          // X: -1.40 (West) to +1.40 (East)
-  halfW: 1.40,
+  width: 2.86,          // X: -1.43 (West) to +1.43 (East)
+  halfW: 1.43,
   length: 4.65,         // Z: 0.00 (North gable) to 4.65 (South gable)
-  kneeH: 1.14,          // Vertical knee wall height on East & West
-  ridgeH: 2.34,         // Sharp gable peak height along X = 0
+  kneeH: 1.10,          // Vertical knee wall height on East & West
+  ridgeH: 2.14,         // Sharp gable peak height along X = 0 (nests cleanly inside exact 26.0 deg LiDAR roof!)
   wallThick: 0.14,      // Structural wall thickness outward
-  roofThick: 0.22,      // Roof insulation thickness outward
+  roofThick: 0.18,      // Roof insulation thickness outward
   notchX: 0.25,         // South-East entry notch inner X face (Door wall)
   notchZ: 3.55,         // South-East entry notch inner Z face (Partition wall)
+  doorWidth: 0.725,     // User-measured exact 72.5 cm (Swedish 8M) Attic bedroom door leaf!
   skylightZ0: 0.65,     // VELUX skylight North Z edge
   skylightZ1: 2.05,     // VELUX skylight South Z edge
   skylightS0: 0.00,     // Starts right on West knee wall top
-  skylightS1: 1.48,     // Rises 1.48m along the 1.844m West roof slope
+  skylightS1: 1.44,     // Rises 1.44m along the West roof slope
 };
 
 export function roofY(x) {
@@ -703,9 +704,9 @@ export function buildRoomScene({ includeLights = true, doorOpenAngle = 0 } = {})
       0.04, 0.04, mat.trimWhite, 'Crown_SE_Partition'
     ));
 
-    // Door Wall (X = +0.25, Z = 3.55 .. 4.65) with real door opening Z = 3.74 .. 4.54, Y = 0 .. 2.02
-    const doorZ0 = 3.74;
-    const doorZ1 = 4.54;
+    // Door Wall (X = +0.25, Z = 3.55 .. 4.65) with exact 72.5 cm (Swedish 8M) door leaf!
+    const doorZ0 = 3.78;
+    const doorZ1 = 4.525; // 0.745 m clear opening -> 0.725 m exact door leaf!
     const doorH = 2.02;
 
     // North strip next to door (Z = 3.55 .. 3.74)
@@ -788,6 +789,17 @@ export function buildRoomScene({ includeLights = true, doorOpenAngle = 0 } = {})
       doorPivot.add(lockPlate);
     });
     doorGroup.add(doorPivot);
+    refs.doors = [{
+      id: 'Attic_Entry_Door',
+      label: 'Vindsdörr',
+      pivot: doorPivot,
+      type: 'hinge',
+      closedVal: 0,
+      openVal: 1.40,
+      isOpen: doorOpenAngle > 0.1,
+      center: [ROOM.notchX, 1.0, (doorZ0 + doorZ1) / 2],
+      yOffsetParent: true, // Attic root sits at Y = HOUSE.loftY
+    }];
 
     // Door architrave / casing around door opening on interior (-X) face
     const casingW = 0.055;
@@ -1946,7 +1958,7 @@ export function buildRoomScene({ includeLights = true, doorOpenAngle = 0 } = {})
     skyDir.position.set(-2.4, 3.2, 1.35);
     skyDir.target.position.set(0.5, 0.3, 1.5);
     skyDir.castShadow = true;
-    skyDir.shadow.mapSize.set(2048, 2048);
+    skyDir.shadow.mapSize.set(1024, 1024);
     skyDir.shadow.camera.near = 0.5;
     skyDir.shadow.camera.far = 9.0;
     skyDir.shadow.camera.left = -3.2;

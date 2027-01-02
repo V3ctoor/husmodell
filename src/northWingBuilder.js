@@ -17,22 +17,35 @@ import {
   createYellowSidingTexture,
 } from './textures.js';
 import { HOUSE } from './mainFloorBuilder.js';
+import { remapRoomGroup } from './roomRemapper.js';
 
-// Photogrammetry-Calibrated North Wing & Conservatory Coordinates (meters!)
-// Seamlessly continues North from South Wing Divider Wall at Z = -0.06
+// Photogrammetry + LiDAR + Tape-Measure Calibrated North Wing & Conservatory Coordinates (meters!)
+// Seamlessly continues North from South Wing 12 cm interior divider wall at Z = +0.55
 export const NORTH = {
-  zSeam: HOUSE.zMin - HOUSE.extT, // -0.06 (North face of South Wing divider wall)
-  zBathN: -2.05,                  // Wall between Main Bathroom (1.99 m) & Front Entry Foyer (1.90 m)
-  zFoyerN: -3.95,                 // Wall between Front Entry Foyer & Modern White Kitchen
-  zLivingN: -5.85,                // Wall between Living Room (5.79 m!) & Blue Laundry Room (2.15 m!)
-  zKitN: -8.00,                   // North wall of Kitchen (4.05 m), Blue Laundry (2.15 m) & Sunroom Red Brick Wall!
-  zUtilN: -9.65,                  // North wall of Yellow Utility Storage Corridor (1.65 m wide!)
-  xCorridorE: 1.55,               // East wall of North Hallway Corridor
-  xUtilW: -5.84,                  // West end double closet of Yellow Utility Corridor (outer face -6.00 = Garage West!)
-  xUtilE: 0.85,                   // East exterior side/back door of Yellow Utility Corridor
-  xSunW: -8.80,                   // West sliding glass wall of Brick Sunroom Conservatory (4.89 m wide!)
-  zSunS: -4.85,                   // South sliding glass wall of Sunroom (3.15 m deep, 15 cm N of patio door!)
-  zDeckS: 0.20,                   // South edge of outdoor wooden garden deck (5.05 m long!)
+  zSeam: HOUSE.zMin - HOUSE.wallT, // +0.55 (North face of South Wing 12 cm divider wall)
+  zBathN: -1.73,                   // Wall between Main Bathroom (2.22 m) & Front Entry Foyer (2.30 m)
+  zFoyerN: -4.15,                  // Wall between Front Entry Foyer & Modern White Kitchen (3.60 m!)
+  zLivingN: -5.40,                 // Wall between Living Room (5.89 m!) & Blue Laundry Room (2.35 m!)
+  zKitN: -7.81,                    // North interior wall of Kitchen, Laundry & Sunroom Red Brick (outer -8.06!)
+  zUtilN: -9.86,                   // North wall of Yellow Utility Storage Corridor (1.80 m clear width!)
+  xCorridorE: 1.19,                // East wall of North Hallway (0.02..1.13 = EXACT 111 cm clear gap!)
+  xUtilW: -6.25,                   // West end double closet of Yellow Utility Corridor (outer -6.50 = Garage West!)
+  xUtilE: 0.55,                    // East exterior side/back door of Yellow Utility Corridor (outer +0.80!)
+  xSunW: -9.88,                    // West sliding glass wall of Brick Sunroom Conservatory (5.05 m wide E-W!)
+  zSunS: -3.96,                    // South sliding glass wall of Sunroom (3.85 m deep N-S = 9 diag 30 cm tiles!)
+  zDeckS: 0.70,                    // South edge of outdoor wooden garden deck (4.66 m long!)
+};
+
+const OLD_HOUSE = {
+  xMin: -3.75, xMax: 4.35, zMin: 0.10, zMax: 7.35,
+  spineX: 0.45, b1WestX: 1.45, divZ: 3.65,
+  stairZ0: 3.55, stairZ1: 4.65, bathZ0: 5.75,
+  ceilH: 2.42, loftY: 2.68, wallT: 0.12, extT: 0.16,
+};
+const OLD_NORTH = {
+  zSeam: -0.06, zBathN: -2.05, zFoyerN: -3.95, zLivingN: -5.85,
+  zKitN: -8.00, zUtilN: -9.65, xCorridorE: 1.55,
+  xUtilW: -5.84, xUtilE: 0.85, xSunW: -8.80, zSunS: -4.85, zDeckS: 0.20,
 };
 
 function makeMesh(geo, mat, name = '') {
@@ -263,6 +276,7 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
 
   const wallsExterior = { north: null, east: null, west: null, sunroomGlass: null };
   const clutterItems = [];
+  const doors = [];
   function tagClutter(o) {
     o.userData.isClutter = true;
     clutterItems.push(o);
@@ -273,9 +287,9 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
   {
     const floors = new THREE.Group();
     floors.name = 'NorthWing_Floors';
-    const fT = 0.14;
+    const fT = 0.38;
 
-    // Main North Wing structural sub-slab (X: -3.75..4.35, Z: -8.00..-0.06)
+    // Main North Wing structural sub-slab extending cleanly down into -0.35 m foundation grade
     const subMain = makeMesh(
       new THREE.BoxGeometry(HOUSE.xMax - HOUSE.xMin + extT * 2, fT, Math.abs(NORTH.zKitN - NORTH.zSeam) + extT),
       mats.darkWood,
@@ -285,7 +299,7 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     subMain.castShadow = false;
     floors.add(subMain);
 
-    // Yellow Utility Corridor sub-slab (X: -5.45..0.85, Z: -9.65..-8.00)
+    // Yellow Utility Corridor sub-slab
     const subUtil = makeMesh(
       new THREE.BoxGeometry(NORTH.xUtilE - NORTH.xUtilW + extT * 2, fT, Math.abs(NORTH.zUtilN - NORTH.zKitN) + extT),
       mats.darkWood,
@@ -295,7 +309,7 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     subUtil.castShadow = false;
     floors.add(subUtil);
 
-    // Sunroom Conservatory sub-slab (X: -8.80..-3.75, Z: -8.00..-4.85)
+    // Sunroom Conservatory sub-slab (solid down to -0.38 m lawn grade!)
     const subSun = makeMesh(
       new THREE.BoxGeometry(HOUSE.xMin - NORTH.xSunW + extT, fT, Math.abs(NORTH.zKitN - NORTH.zSunS) + extT),
       mats.darkWood,
@@ -313,55 +327,58 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       floors.add(p);
     }
 
-    // Living Room & Formal Dining (4.20 x 5.79 m warm oak parquet!)
+    // Living Room & Formal Dining (4.48 x 5.89 m warm oak parquet!)
     addFloorPlane(HOUSE.xMin, HOUSE.spineX, NORTH.zLivingN, NORTH.zSeam, mats.floorOak, 'Floor_LivingRoom');
-    // North Corridor & West Foyer (oak parquet)
-    addFloorPlane(HOUSE.spineX, NORTH.xCorridorE, NORTH.zFoyerN, NORTH.zSeam + 0.18, mats.floorOak, 'Floor_NorthCorridor');
-    addFloorPlane(NORTH.xCorridorE, 3.45, NORTH.zFoyerN, NORTH.zBathN, mats.floorOak, 'Floor_FoyerOak');
-    // Front Door Vestibule (45-deg diagonal warm beige ceramic tiles + brass threshold strip! aud_foyer.jpg & kent_3.jpg)
-    addFloorPlane(3.45, HOUSE.xMax, NORTH.zFoyerN, NORTH.zBathN, mats.floorFoyerTile, 'Floor_FoyerBeigeTile');
+    // North Corridor (exact 111 cm clear!) & West Foyer (oak parquet)
+    const foyerTileX = HOUSE.xMax - 0.90; // 3.38 (90 cm beige entry tile strip)
+    addFloorPlane(HOUSE.spineX, NORTH.xCorridorE, NORTH.zFoyerN, NORTH.zSeam + 0.14, mats.floorOak, 'Floor_NorthCorridor');
+    addFloorPlane(NORTH.xCorridorE, foyerTileX, NORTH.zFoyerN, NORTH.zBathN, mats.floorOak, 'Floor_FoyerOak');
+    // Front Door Vestibule (45-deg diagonal warm beige ceramic tiles + brass threshold strip!)
+    addFloorPlane(foyerTileX, HOUSE.xMax, NORTH.zFoyerN, NORTH.zBathN, mats.floorFoyerTile, 'Floor_FoyerBeigeTile');
     const foyerThresh = makeMesh(new THREE.BoxGeometry(0.04, 0.008, NORTH.zBathN - NORTH.zFoyerN - 0.10), mats.brass, 'Foyer_BrassThreshold');
-    foyerThresh.position.set(3.45, 0.005, (NORTH.zFoyerN + NORTH.zBathN) / 2);
+    foyerThresh.position.set(foyerTileX, 0.005, (NORTH.zFoyerN + NORTH.zBathN) / 2);
     foyerThresh.castShadow = false;
     floors.add(foyerThresh);
     // Main Bathroom (matte grey concrete tiles)
     addFloorPlane(NORTH.xCorridorE, HOUSE.xMax, NORTH.zBathN, NORTH.zSeam, mats.floorBathGrey, 'Floor_MainBathroom');
-    // Modern White Kitchen (dark matte slate tiles, 3.90 x 4.05 m!)
+    // Modern White Kitchen (dark matte slate tiles, 4.26 x 3.60 m!)
     addFloorPlane(HOUSE.spineX, HOUSE.xMax, NORTH.zKitN, NORTH.zFoyerN, mats.floorKitchen, 'Floor_Kitchen');
-    // Blue Laundry Room (4.20 x 2.15 m: charcoal East mudroom half X=-1.90..+0.45 + pale beige West wet laundry zone X=-3.75..-1.90!)
-    addFloorPlane(-1.90, HOUSE.spineX, NORTH.zKitN, NORTH.zLivingN, mats.floorLaundry, 'Floor_LaundryEast');
-    addFloorPlane(HOUSE.xMin, -1.90, NORTH.zKitN, NORTH.zLivingN, mats.floorLaundryLight, 'Floor_LaundryWest');
-    // Warm oak wooden thresholds at Kitchen->Laundry & Laundry->Utility doorways (laun_1, laun_8, laun_15!)
+    // Blue Laundry Room (4.48 x 2.35 m: charcoal East mudroom half + pale beige West wet laundry zone!)
+    const launMidX = (HOUSE.xMin + HOUSE.spineX) / 2;
+    addFloorPlane(launMidX, HOUSE.spineX, NORTH.zKitN, NORTH.zLivingN, mats.floorLaundry, 'Floor_LaundryEast');
+    addFloorPlane(HOUSE.xMin, launMidX, NORTH.zKitN, NORTH.zLivingN, mats.floorLaundryLight, 'Floor_LaundryWest');
+    // Warm oak wooden thresholds at Kitchen->Laundry & Laundry->Utility doorways
     const klThresh = makeMesh(new THREE.BoxGeometry(0.14, 0.012, 0.85), mats.oakWood, 'Laundry_KitchenOakThreshold');
-    klThresh.position.set(HOUSE.spineX, 0.006, -6.825);
+    klThresh.position.set(HOUSE.spineX, 0.006, -6.635);
     klThresh.castShadow = false;
     floors.add(klThresh);
     const luThresh = makeMesh(new THREE.BoxGeometry(0.80, 0.012, 0.14), mats.oakWood, 'Laundry_UtilityOakThreshold');
-    luThresh.position.set(-0.05, 0.006, NORTH.zKitN);
+    luThresh.position.set(-0.54, 0.006, NORTH.zKitN);
     luThresh.castShadow = false;
     floors.add(luThresh);
-    // Yellow Utility Corridor (6.69 x 1.65 m: charcoal East entry X=-2.15..+0.85 + warm oak West storage X=-5.84..-2.15!)
-    addFloorPlane(-2.15, NORTH.xUtilE, NORTH.zUtilN, NORTH.zKitN, mats.floorLaundry, 'Floor_UtilityEast');
-    addFloorPlane(NORTH.xUtilW, -2.15, NORTH.zUtilN, NORTH.zKitN, mats.floorOak, 'Floor_UtilityWest');
-    // Black doormat inside East exterior back door + dark-grey doormat inside Sunroom 6-pane glass door (util_2, util_10, util_13!)
+    // Yellow Utility Corridor (6.80 x 1.80 m: charcoal East entry + warm oak West storage!)
+    const utilMidX = -2.45;
+    addFloorPlane(utilMidX, NORTH.xUtilE, NORTH.zUtilN, NORTH.zKitN, mats.floorLaundry, 'Floor_UtilityEast');
+    addFloorPlane(NORTH.xUtilW, utilMidX, NORTH.zUtilN, NORTH.zKitN, mats.floorOak, 'Floor_UtilityWest');
+    // Black doormat inside East exterior back door + dark-grey doormat inside Sunroom 6-pane glass door
     const uMatE = makeMesh(new THREE.BoxGeometry(0.52, 0.01, 0.68), mats.castIron, 'Utility_EastDoormat');
-    uMatE.position.set(NORTH.xUtilE - 0.30, 0.007, -9.00);
+    uMatE.position.set(NORTH.xUtilE - 0.30, 0.007, -9.18);
     uMatE.castShadow = false;
     floors.add(uMatE);
     const uMatSun = makeMesh(new THREE.BoxGeometry(0.84, 0.01, 0.54), mats.floorLaundry, 'Utility_SunroomDoormat');
-    uMatSun.position.set(-4.92, 0.007, -8.44);
+    uMatSun.position.set(-5.84, 0.007, NORTH.zKitN - 0.52);
     uMatSun.castShadow = false;
     floors.add(uMatSun);
-    // Brick Sunroom Conservatory (4.89 x 3.15 m diagonal 45-deg terracotta tiles!)
+    // Brick Sunroom Conservatory (5.05 x 3.85 m diagonal 30x30 cm terracotta tiles!)
     addFloorPlane(NORTH.xSunW, HOUSE.xMin - extT, NORTH.zKitN, NORTH.zSunS, mats.floorTerra, 'Floor_SunroomTerracotta');
 
-    // Outdoor Wooden Garden Deck right outside Sunroom & Living Room patio door (4.89 x 5.05 m!)
+    // Outdoor Wooden Garden Deck right outside Sunroom & Living Room patio door (5.05 x 4.66 m, 33 cm tall above West lawn!)
     const deck = makeMesh(
-      new THREE.BoxGeometry((HOUSE.xMin - extT) - NORTH.xSunW, 0.12, NORTH.zDeckS - NORTH.zSunS),
+      new THREE.BoxGeometry((HOUSE.xMin - extT) - NORTH.xSunW, 0.34, NORTH.zDeckS - NORTH.zSunS),
       mats.floorDeck,
       'Outdoor_Wooden_GardenDeck'
     );
-    deck.position.set((NORTH.xSunW + (HOUSE.xMin - extT)) / 2, -0.07, (NORTH.zSunS + NORTH.zDeckS) / 2);
+    deck.position.set((NORTH.xSunW + (HOUSE.xMin - extT)) / 2, -0.19, (NORTH.zSunS + NORTH.zDeckS) / 2);
     deck.castShadow = false;
     floors.add(deck);
 
@@ -369,7 +386,7 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
   }
 
   // ==================== 2. WALLS, WINDOWS & EXTERIOR FACADES ====================
-  // 2a. East Exterior Wall (X = +4.35, Z: -8.00 .. -0.06): Bath Window + Front Door + Kitchen Window!
+  // 2a. East Exterior Wall (X = +4.28, Z: -8.06 .. +0.57): Bath Window + Front Door + Kitchen Window!
   {
     const g = new THREE.Group();
     g.name = 'NorthWall_East_Exterior';
@@ -381,16 +398,15 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       height: H,
       thickness: extT,
       openings: [
-        { s0: -6.65, s1: -5.25, y0: 0.82, y1: 2.06 }, // Kitchen Window (centered at Z = -5.95)
-        { s0: -3.50, s1: -2.50, y0: 0.00, y1: 2.08 }, // White Front Entry Door (centered at Z = -3.00)
-        { s0: -1.04, s1: -0.20, y0: 0.88, y1: 2.04 }, // Main Bathroom Frosted Window (cleanly South of NE shower!)
+        { s0: -6.71, s1: -5.31, y0: 0.82, y1: 2.06 }, // Kitchen Window (centered at Z = -6.01)
+        { s0: -3.44, s1: -2.44, y0: 0.00, y1: 2.08 }, // White Front Entry Door (centered at Z = -2.94)
+        { s0: -0.58, s1: 0.26, y0: 0.88, y1: 2.04 },  // Main Bathroom Frosted Window (centered at Z = -0.16)
       ],
       material: mats.wallWhite,
       namePrefix: 'NorthExt_East',
     }));
 
-    // Helper: normalize tile UVs on buildWallWithOpenings box segments so every tile matches real-world scale!
-    function normalizeTileGroupUVs(group, axis, unitW = 2.65, unitH = 2.42) {
+    function normalizeTileGroupUVs(group, axis, unitW = 2.65, unitH = 2.40) {
       group.traverse((child) => {
         if (!child.isMesh || !child.geometry?.parameters) return;
         const p = child.geometry.parameters;
@@ -405,8 +421,7 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       return group;
     }
 
-    // Main Bathroom Frosted Window with Half-Drawn Dark Roller Blind, Center Mullion, 4 Purple Tealights & Red Window Flower (bath_5.jpg!)
-    // White tiled inner liner around the East Main Bathroom wall (normalized world-space horizontal tile UVs!)
+    // Main Bathroom Frosted Window (Z = -0.58 .. +0.26, center = -0.16)
     g.add(normalizeTileGroupUVs(buildWallWithOpenings({
       axis: 'z',
       fixedPos: HOUSE.xMax - 0.006,
@@ -414,49 +429,61 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       end: NORTH.zSeam - 0.005,
       height: H,
       thickness: 0.01,
-      openings: [{ s0: -1.04, s1: -0.20, y0: 0.88, y1: 2.04 }],
+      openings: [{ s0: -0.58, s1: 0.26, y0: 0.88, y1: 2.04 }],
       material: mats.wallBathTile,
       namePrefix: 'MainBath_TileE',
     }), 'z'));
-    // Unified mid-wall Main Bathroom East Window (2x2 centered cross at Y=1.46 + single frosted privacy glass + half-drawn roller blind! bath_5.jpg!)
-    const mbWinX = HOUSE.xMax + extT / 2; // 4.43 (exact mid-wall!)
+    const mbWinX = HOUSE.xMax + extT / 2;
+    const mbWinZ = -0.16;
     const bathGlass = makeMesh(new THREE.PlaneGeometry(0.80, 1.10), mats.glassFrosted, 'MainBath_WinGlass');
     bathGlass.rotation.y = -Math.PI / 2;
-    bathGlass.position.set(mbWinX, 1.46, -0.62);
+    bathGlass.position.set(mbWinX, 1.46, mbWinZ);
     bathGlass.castShadow = false;
     g.add(bathGlass);
     const mbWinMulH = makeMesh(new THREE.BoxGeometry(0.052, 0.026, 0.82), mats.darkWood, 'MainBath_WinMulH');
-    mbWinMulH.position.set(mbWinX, 1.46, -0.62);
+    mbWinMulH.position.set(mbWinX, 1.46, mbWinZ);
     g.add(mbWinMulH);
     const mbWinMulV = makeMesh(new THREE.BoxGeometry(0.052, 1.12, 0.026), mats.darkWood, 'MainBath_WinMulV');
-    mbWinMulV.position.set(mbWinX, 1.46, -0.62);
+    mbWinMulV.position.set(mbWinX, 1.46, mbWinZ);
     g.add(mbWinMulV);
     const mbBlind = makeMesh(new THREE.BoxGeometry(0.025, 0.50, 0.84), mats.greyGlossCab, 'MainBath_RollerBlind');
-    mbBlind.position.set(HOUSE.xMax - 0.02, 1.78, -0.62);
+    mbBlind.position.set(HOUSE.xMax - 0.02, 1.78, mbWinZ);
     g.add(mbBlind);
     const mbBlindBar = makeMesh(new THREE.CylinderGeometry(0.008, 0.008, 0.84, 8), mats.chrome, 'MainBath_BlindBar');
     mbBlindBar.rotation.x = Math.PI / 2;
-    mbBlindBar.position.set(HOUSE.xMax - 0.02, 1.53, -0.62);
+    mbBlindBar.position.set(HOUSE.xMax - 0.02, 1.53, mbWinZ);
     g.add(mbBlindBar);
-    const mbSill = makeMesh(new THREE.BoxGeometry(0.14, 0.03, 0.88), mats.porcelain, 'MainBath_WinSill');
-    mbSill.position.set(HOUSE.xMax - 0.01, 0.87, -0.62);
+    const mbSill = makeMesh(new THREE.BoxGeometry(0.18, 0.03, 0.88), mats.porcelain, 'MainBath_WinSill');
+    mbSill.position.set(HOUSE.xMax + 0.01, 0.87, mbWinZ);
     g.add(mbSill);
-    // 4 little purple/plum glass tealight holders along the tiled windowsill + red window flower (bath_5.jpg!)
     const tealightMat = new THREE.MeshStandardMaterial({ color: 0x7a3468, roughness: 0.25 });
-    [-0.93, -0.73, -0.51, -0.31].forEach((tz, ti) => {
+    [-0.31, -0.11, 0.11, 0.31].forEach((dz, ti) => {
       const tl = makeMesh(new THREE.CylinderGeometry(0.028, 0.022, 0.04, 12), tealightMat, `MainBath_Tealight_${ti}`);
-      tl.position.set(HOUSE.xMax - 0.04, 0.905, tz);
+      tl.position.set(HOUSE.xMax - 0.04, 0.905, mbWinZ + dz);
       g.add(tl);
     });
     const mbFlower = makeMesh(new THREE.DodecahedronGeometry(0.075, 1), mats.redCloth, 'MainBath_WinFlower');
     mbFlower.scale.set(0.35, 1.0, 1.0);
-    mbFlower.position.set(HOUSE.xMax - 0.02, 1.24, -0.56);
+    mbFlower.position.set(HOUSE.xMax - 0.02, 1.24, mbWinZ + 0.06);
     g.add(mbFlower);
     const bathRad = makeMesh(new THREE.BoxGeometry(0.07, 0.56, 0.62), mats.whiteCab, 'MainBath_Radiator');
-    bathRad.position.set(HOUSE.xMax - 0.05, 0.46, -0.62);
+    bathRad.position.set(HOUSE.xMax - 0.05, 0.46, mbWinZ);
     g.add(bathRad);
 
-    // White Front Entry Door with TRUE Open-Aperture 6-Pane Frosted Window Grid (identical inside Foyer & outside Porch #45! foyer_6 & ext_09!)
+    // Crisp white 3-sided door jamb frame sealing Front Entry Door opening cleanly across full 25 cm wall
+    const fDoorZ = -2.94;
+    const fJambTop = makeMesh(new THREE.BoxGeometry(extT + 0.01, 0.04, 1.02), mats.trimWhite, 'FrontDoor_JambTop');
+    fJambTop.position.set(HOUSE.xMax + extT / 2, 2.065, fDoorZ);
+    const fJambN = makeMesh(new THREE.BoxGeometry(extT + 0.01, 2.08, 0.035), mats.trimWhite, 'FrontDoor_JambN');
+    fJambN.position.set(HOUSE.xMax + extT / 2, 1.04, fDoorZ - 0.49);
+    const fJambS = makeMesh(new THREE.BoxGeometry(extT + 0.01, 2.08, 0.035), mats.trimWhite, 'FrontDoor_JambS');
+    fJambS.position.set(HOUSE.xMax + extT / 2, 1.04, fDoorZ + 0.49);
+    g.add(fJambTop, fJambN, fJambS);
+
+    // White Front Entry Door centered at Z = -2.94
+    const fDoorPivot = new THREE.Group();
+    fDoorPivot.name = 'Front_Entry_Door_Pivot';
+    fDoorPivot.position.set(HOUSE.xMax + extT / 2, 0, fDoorZ + 0.48);
     const fDoor = buildGlazedDoor({
       width: 0.96, height: 2.06, thickness: 0.06,
       winW: 0.50, winY0: 1.20, winY1: 1.88,
@@ -464,88 +491,93 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       cols: 2, rows: 3, name: 'Front_Entry_Door',
     });
     fDoor.rotation.y = Math.PI / 2;
-    fDoor.position.set(HOUSE.xMax + 0.08, 0, -3.00);
-    g.add(fDoor);
-    const fDoorHdl = makeMesh(new THREE.BoxGeometry(0.08, 0.02, 0.12), mats.chrome, 'FrontDoor_Handle');
-    fDoorHdl.position.set(HOUSE.xMax + 0.01, 1.00, -3.36);
-    g.add(fDoorHdl);
-    const fDoorLock = makeMesh(new THREE.CylinderGeometry(0.018, 0.018, 0.03, 12), mats.chrome, 'FrontDoor_Deadbolt');
-    fDoorLock.rotation.z = Math.PI / 2;
-    fDoorLock.position.set(HOUSE.xMax + 0.03, 1.12, -3.38);
-    g.add(fDoorLock);
-    // Two black rectangular doormats arranged in an L-shape on the beige diagonal tiles (aud_foyer.jpg & kent_3.jpg!)
+    fDoor.position.set(0, 0, -0.48);
+    fDoorPivot.add(fDoor);
+    [-0.055, 0.055].forEach((hx, hi) => {
+      const hdl = makeMesh(new THREE.BoxGeometry(0.06, 0.022, 0.12), mats.chrome, `FrontDoor_Handle_${hi}`);
+      hdl.position.set(hx, 1.00, -0.84);
+      const lock = makeMesh(new THREE.CylinderGeometry(0.018, 0.018, 0.025, 12), mats.chrome, `FrontDoor_Deadbolt_${hi}`);
+      lock.rotation.z = Math.PI / 2;
+      lock.position.set(hx * 0.72, 1.12, -0.86);
+      fDoorPivot.add(hdl, lock);
+    });
+    g.add(fDoorPivot);
+    doors.push({
+      id: 'Front_Entry_Door', label: 'Ytterdörr',
+      pivot: fDoorPivot, type: 'hinge',
+      closedVal: 0, openVal: 1.48, isOpen: false, center: [HOUSE.xMax + extT / 2, 1.0, fDoorZ],
+    });
     const doormatE = makeMesh(new THREE.BoxGeometry(0.54, 0.01, 0.84), mats.castIron, 'Front_Doormat_East');
-    doormatE.position.set(HOUSE.xMax - 0.34, 0.008, -3.00);
+    doormatE.position.set(HOUSE.xMax - 0.34, 0.008, fDoorZ);
     doormatE.castShadow = false;
     g.add(doormatE);
     const doormatN = makeMesh(new THREE.BoxGeometry(0.62, 0.01, 0.44), mats.castIron, 'Front_Doormat_North');
-    doormatN.position.set(3.78, 0.008, NORTH.zFoyerN + 0.30);
+    doormatN.position.set(HOUSE.xMax - 0.56, 0.008, NORTH.zFoyerN + 0.30);
     doormatN.castShadow = false;
     g.add(doormatN);
 
-    // Kitchen East Twin-Bay Window: unified mid-wall dark-wood frame + center mullion + 2x2 muntins per bay + single transparent glass (kit_4 & gar_19!)
-    const kWinX = HOUSE.xMax + extT / 2; // 4.43 (exact mid-wall!)
-    const kWinFrame = makeMesh(new THREE.BoxGeometry(0.18, 0.045, 1.46), mats.trimWhite, 'Kitchen_WinSill');
-    kWinFrame.position.set(HOUSE.xMax + 0.01, 0.82, -5.95);
+    // Kitchen East Twin-Bay Window (Z = -6.71 .. -5.31, center = -6.01)
+    const kWinX = HOUSE.xMax + extT / 2;
+    const kWinZ = -6.01;
+    const kWinFrame = makeMesh(new THREE.BoxGeometry(0.24, 0.045, 1.46), mats.trimWhite, 'Kitchen_WinSill');
+    kWinFrame.position.set(HOUSE.xMax + 0.03, 0.82, kWinZ);
     g.add(kWinFrame);
     const kGlass = makeMesh(new THREE.PlaneGeometry(1.36, 1.20), mats.viewEast, 'Kitchen_WinGlass');
     kGlass.rotation.y = -Math.PI / 2;
-    kGlass.position.set(kWinX, 1.44, -5.95);
+    kGlass.position.set(kWinX, 1.44, kWinZ);
     kGlass.castShadow = false;
     g.add(kGlass);
-    // Dark wood center mullion, perimeter frame & matched 2x2 muntins in each bay (kit_4.jpg & gar_19!)
-    const kWinMulV = makeMesh(new THREE.BoxGeometry(0.12, 1.24, 0.078), mats.darkWood, 'Kitchen_WinMulV');
-    kWinMulV.position.set(kWinX, 1.44, -5.95);
+    const kWinMulV = makeMesh(new THREE.BoxGeometry(0.14, 1.24, 0.078), mats.darkWood, 'Kitchen_WinMulV');
+    kWinMulV.position.set(kWinX, 1.44, kWinZ);
     g.add(kWinMulV);
-    const kWinHead = makeMesh(new THREE.BoxGeometry(0.12, 0.055, 1.40), mats.darkWood, 'Kitchen_WinHead');
-    kWinHead.position.set(kWinX, 2.035, -5.95);
+    const kWinHead = makeMesh(new THREE.BoxGeometry(0.14, 0.055, 1.40), mats.darkWood, 'Kitchen_WinHead');
+    kWinHead.position.set(kWinX, 2.035, kWinZ);
     g.add(kWinHead);
-    [-6.625, -5.275].forEach((kz, ki) => {
-      const kSide = makeMesh(new THREE.BoxGeometry(0.12, 1.24, 0.05), mats.darkWood, `Kitchen_WinSide_${ki}`);
+    [kWinZ - 0.675, kWinZ + 0.675].forEach((kz, ki) => {
+      const kSide = makeMesh(new THREE.BoxGeometry(0.14, 1.24, 0.05), mats.darkWood, `Kitchen_WinSide_${ki}`);
       kSide.position.set(kWinX, 1.44, kz);
       g.add(kSide);
     });
-    [-6.31, -5.59].forEach((bz, bi) => {
+    [kWinZ - 0.36, kWinZ + 0.36].forEach((bz, bi) => {
       const kmV = makeMesh(new THREE.BoxGeometry(0.052, 1.18, 0.026), mats.darkWood, `Kitchen_BayMulV_${bi}`);
       kmV.position.set(kWinX, 1.44, bz);
       const kmH = makeMesh(new THREE.BoxGeometry(0.052, 0.026, 0.62), mats.darkWood, `Kitchen_BayMulH_${bi}`);
       kmH.position.set(kWinX, 1.44, bz);
       g.add(kmV, kmH);
     });
-    // Black curtain rod spanning above East Kitchen window + gathered sheer grey curtains
     const kRod = makeMesh(new THREE.CylinderGeometry(0.012, 0.012, 2.06, 10), mats.castIron, 'Kitchen_CurtainRod');
     kRod.rotation.x = Math.PI / 2;
-    kRod.position.set(HOUSE.xMax - 0.12, 2.16, -5.95);
+    kRod.position.set(HOUSE.xMax - 0.12, 2.16, kWinZ);
     g.add(kRod);
-    [-6.80, -5.10].forEach((cz, i) => {
+    [kWinZ - 0.85, kWinZ + 0.85].forEach((cz, i) => {
       const c = makeMesh(new THREE.BoxGeometry(0.045, 2.02, 0.28), mats.curtainGreySheer, `Kitchen_Curtain_${i}`);
       c.position.set(HOUSE.xMax - 0.13, 1.15, cz);
       g.add(c);
     });
-    // Windowsill accents: potted green plant, 2 silver candlesticks, white decorative figurine, potted red poinsettia, glowing golden Advent star!
     const kPlantPot = makeMesh(new THREE.CylinderGeometry(0.055, 0.042, 0.09, 12), mats.fireExRed, 'Kitchen_WinPot_N');
-    kPlantPot.position.set(HOUSE.xMax - 0.05, 0.89, -6.48);
+    kPlantPot.position.set(HOUSE.xMax - 0.05, 0.89, kWinZ - 0.53);
     g.add(kPlantPot);
     const kPlantFol = makeMesh(new THREE.DodecahedronGeometry(0.085, 1), mats.plantGreen, 'Kitchen_WinPlant_N');
-    kPlantFol.position.set(HOUSE.xMax - 0.05, 0.99, -6.48);
+    kPlantFol.position.set(HOUSE.xMax - 0.05, 0.99, kWinZ - 0.53);
     g.add(kPlantFol);
-    [-6.26, -6.14].forEach((cz, i) => {
+    [kWinZ - 0.31, kWinZ - 0.19].forEach((cz, i) => {
       const cs = makeMesh(new THREE.CylinderGeometry(0.008, 0.02, 0.18 + i * 0.04, 8), mats.chrome, `Kitchen_WinCandle_${i}`);
       cs.position.set(HOUSE.xMax - 0.05, 0.93 + i * 0.02, cz);
       g.add(cs);
     });
     const kPoinPot = makeMesh(new THREE.CylinderGeometry(0.055, 0.042, 0.09, 12), mats.fireExRed, 'Kitchen_PoinsettiaPot');
-    kPoinPot.position.set(HOUSE.xMax - 0.05, 0.89, -5.66);
+    kPoinPot.position.set(HOUSE.xMax - 0.05, 0.89, kWinZ + 0.29);
     g.add(kPoinPot);
     const kPoinFlower = makeMesh(new THREE.DodecahedronGeometry(0.08, 1), mats.redCloth, 'Kitchen_Poinsettia');
-    kPoinFlower.position.set(HOUSE.xMax - 0.05, 0.99, -5.66);
+    kPoinFlower.position.set(HOUSE.xMax - 0.05, 0.99, kWinZ + 0.29);
     g.add(kPoinFlower);
     const kStar = makeMesh(new THREE.OctahedronGeometry(0.18, 0), mats.lampGlow, 'Kitchen_AdventStar');
     kStar.scale.set(0.28, 1.0, 1.0);
-    kStar.position.set(HOUSE.xMax - 0.07, 1.24, -5.42);
+    kStar.position.set(HOUSE.xMax - 0.07, 1.24, kWinZ + 0.53);
     g.add(kStar);
 
-    // Yellow Utility Corridor East Exterior Side/Back Door (X = +0.85, shifted North Z: -9.42..-8.58 leaving 58 cm yellow SE wall strip! util_2, util_10, util_11!)
+    // Yellow Utility Corridor East Exterior Side/Back Door (X = +0.55, Z: -9.60..-8.76, center = -9.18!)
+    const uBackZ0 = -9.60, uBackZ1 = -8.76, uBackZ = -9.18;
     g.add(buildWallWithOpenings({
       axis: 'z',
       fixedPos: NORTH.xUtilE + extT / 2,
@@ -553,12 +585,14 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       end: NORTH.zKitN,
       height: H,
       thickness: extT,
-      openings: [{ s0: -9.42, s1: -8.58, y0: 0, y1: 2.06 }],
+      openings: [{ s0: uBackZ0, s1: uBackZ1, y0: 0, y1: 2.06 }],
       material: mats.wallYellow,
       namePrefix: 'Utility_EastExtWall',
     }));
-    addDarkCasing(g, { axis: 'z', fixedPos: NORTH.xUtilE + 0.02, s0: -9.42, s1: -8.58, height: 2.06, depth: 0.06, mat: mats.darkWood, name: 'Utility_BackDoorCasing' });
-    // True open-aperture dark-brown glazed East back door (transparent onto driveway!)
+    addDarkCasing(g, { axis: 'z', fixedPos: NORTH.xUtilE + 0.02, s0: uBackZ0, s1: uBackZ1, height: 2.06, depth: 0.06, mat: mats.darkWood, name: 'Utility_BackDoorCasing' });
+    const utilBackPivot = new THREE.Group();
+    utilBackPivot.name = 'Utility_BackDoor_Pivot';
+    utilBackPivot.position.set(NORTH.xUtilE + extT / 2, 0, uBackZ1 - 0.005);
     const utilBackDoor = buildGlazedDoor({
       width: 0.83, height: 2.04, thickness: 0.06,
       winW: 0.48, winY0: 1.01, winY1: 1.87,
@@ -566,47 +600,53 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       cols: 1, rows: 1, name: 'Utility_BackDoor',
     });
     utilBackDoor.rotation.y = Math.PI / 2;
-    utilBackDoor.position.set(NORTH.xUtilE + 0.08, 0, -9.00);
-    g.add(utilBackDoor);
-    const utilDoorHdl = makeMesh(new THREE.BoxGeometry(0.08, 0.02, 0.11), mats.chrome, 'Utility_BackDoorHandle');
-    utilDoorHdl.position.set(NORTH.xUtilE + 0.01, 1.00, -9.32);
-    g.add(utilDoorHdl);
-    const utilDoorLock = makeMesh(new THREE.CylinderGeometry(0.016, 0.016, 0.03, 10), mats.chrome, 'Utility_BackDoorLock');
-    utilDoorLock.rotation.z = Math.PI / 2;
-    utilDoorLock.position.set(NORTH.xUtilE + 0.01, 1.12, -9.34);
-    g.add(utilDoorLock);
+    utilBackDoor.position.set(0, 0, -0.415);
+    utilBackPivot.add(utilBackDoor);
+    [-0.055, 0.055].forEach((hx, hi) => {
+      const hdl = makeMesh(new THREE.BoxGeometry(0.06, 0.02, 0.11), mats.chrome, `Utility_BackDoorHandle_${hi}`);
+      hdl.position.set(hx, 1.00, -0.735);
+      const lock = makeMesh(new THREE.CylinderGeometry(0.016, 0.016, 0.025, 10), mats.chrome, `Utility_BackDoorLock_${hi}`);
+      lock.rotation.z = Math.PI / 2;
+      lock.position.set(hx * 0.72, 1.12, -0.755);
+      utilBackPivot.add(hdl, lock);
+    });
+    g.add(utilBackPivot);
+    doors.push({
+      id: 'Utility_BackDoor', label: 'Groventrédörr',
+      pivot: utilBackPivot, type: 'hinge',
+      closedVal: 0, openVal: -1.48, isOpen: false, center: [NORTH.xUtilE + extT / 2, 1.0, uBackZ],
+    });
 
-    // SE Yellow Wall Strip (South of Back Door, Z: -8.54..-8.06): Walnut Coat-Hook Rail, Recycling Bag, Jacket, Rattan Rug Beater & Red Crate! (util_10 & util_11!)
+    // SE Yellow Wall Strip (South of Back Door, Z: -8.72 .. -8.06)
+    const uSeZ = -8.40;
     const uHookRail = makeMesh(new THREE.BoxGeometry(0.024, 0.07, 0.46), mats.darkWood, 'Utility_SE_HookRail');
-    uHookRail.position.set(NORTH.xUtilE - 0.014, 1.56, -8.30);
+    uHookRail.position.set(NORTH.xUtilE - 0.014, 1.56, uSeZ);
     g.add(uHookRail);
     const uRecBag = makeMesh(new THREE.ConeGeometry(0.11, 0.34, 10), mats.glassFrosted, 'Utility_SE_RecyclingBag');
     uRecBag.scale.set(0.55, 1.0, 0.95);
-    uRecBag.position.set(NORTH.xUtilE - 0.08, 1.34, -8.46);
+    uRecBag.position.set(NORTH.xUtilE - 0.08, 1.34, uSeZ - 0.16);
     tagClutter(uRecBag);
     g.add(uRecBag);
     const uJacket = makeMesh(new THREE.BoxGeometry(0.12, 0.62, 0.18), new THREE.MeshStandardMaterial({ color: 0x26354d, roughness: 0.85 }), 'Utility_SE_OutdoorJacket');
-    uJacket.position.set(NORTH.xUtilE - 0.07, 1.20, -8.34);
+    uJacket.position.set(NORTH.xUtilE - 0.07, 1.20, uSeZ - 0.04);
     tagClutter(uJacket);
     g.add(uJacket);
-    // Classic Swedish woven rattan rug beater ("mattpiska") hanging on hook (util_11!)
     const beaterLoop = makeMesh(new THREE.TorusGeometry(0.085, 0.012, 8, 16), mats.oakWood, 'Utility_RugBeaterLoop');
     beaterLoop.rotation.y = Math.PI / 2;
     beaterLoop.scale.set(0.85, 1.35, 1.0);
-    beaterLoop.position.set(NORTH.xUtilE - 0.025, 1.38, -8.20);
+    beaterLoop.position.set(NORTH.xUtilE - 0.025, 1.38, uSeZ + 0.10);
     tagClutter(beaterLoop);
     g.add(beaterLoop);
     const beaterStem = makeMesh(new THREE.CylinderGeometry(0.008, 0.008, 0.48, 8), mats.oakWood, 'Utility_RugBeaterStem');
-    beaterStem.position.set(NORTH.xUtilE - 0.025, 1.02, -8.20);
+    beaterStem.position.set(NORTH.xUtilE - 0.025, 1.02, uSeZ + 0.10);
     tagClutter(beaterStem);
     g.add(beaterStem);
-    // Long reacher/broom leaning in SE corner + dark-red bottle crate on floor (util_11!)
     const sePole = makeMesh(new THREE.CylinderGeometry(0.009, 0.009, 1.32, 8), mats.castIron, 'Utility_SE_CornerPole');
-    sePole.position.set(NORTH.xUtilE - 0.04, 0.66, -8.10);
+    sePole.position.set(NORTH.xUtilE - 0.04, 0.66, uSeZ + 0.24);
     tagClutter(sePole);
     g.add(sePole);
     const redCrate = makeMesh(new THREE.BoxGeometry(0.22, 0.16, 0.36), new THREE.MeshStandardMaterial({ color: 0x8a1e24, roughness: 0.52 }), 'Utility_SE_RedBottleCrate');
-    redCrate.position.set(NORTH.xUtilE - 0.13, 0.08, -8.28);
+    redCrate.position.set(NORTH.xUtilE - 0.13, 0.08, uSeZ + 0.02);
     tagClutter(redCrate);
     g.add(redCrate);
 
@@ -614,11 +654,14 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     archGroup.add(g);
   }
 
-  // 2b. West Exterior Wall of Main House (X = -3.75, Z: -8.00 .. -0.06):
-  // Blue Laundry Window (-7.35..-6.40) + Living Patio Door (-4.70..-3.85) + 2 Large Living Panoramic Windows (-3.78..-1.42)!
+  // 2b. West Exterior Wall of Main House (X = -4.58, Z: -7.81 .. +0.57):
+  // Blue Laundry Window (-7.11..-6.16) + Living Patio Door (-3.82..-2.97) + 2 Large Living Panoramic Windows (-2.90..-0.54)!
   {
     const g = new THREE.Group();
     g.name = 'NorthWall_West_Exterior';
+    const lwZ0 = -7.11, lwZ1 = -6.16, lwMidZ = -6.635;
+    const patZ0 = -3.82, patZ1 = -2.97, patMidZ = -3.395;
+    const panZ0 = -2.90, panZ1 = -0.54, panMidZ = -1.72;
     g.add(buildWallWithOpenings({
       axis: 'z',
       fixedPos: HOUSE.xMin - extT / 2,
@@ -627,15 +670,14 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       height: H,
       thickness: extT,
       openings: [
-        { s0: -7.35, s1: -6.40, y0: 0.88, y1: 2.02 }, // Blue Laundry Window looking into Sunroom!
-        { s0: -4.70, s1: -3.85, y0: 0.00, y1: 2.06 }, // Living Room Glass Patio Door onto Deck (just S of Sunroom!)
-        { s0: -3.78, s1: -1.42, y0: 0.78, y1: 2.06 }, // Two Large Square Living Room Panoramic Windows (cal_west_full!)
+        { s0: lwZ0, s1: lwZ1, y0: 0.88, y1: 2.02 },   // Blue Laundry Window looking into Sunroom!
+        { s0: patZ0, s1: patZ1, y0: 0.00, y1: 2.06 }, // Living Room Glass Patio Door onto Deck (just S of Sunroom!)
+        { s0: panZ0, s1: panZ1, y0: 0.78, y1: 2.06 }, // Two Large Square Living Room Panoramic Windows!
       ],
       material: mats.wallWhite,
       namePrefix: 'NorthExt_West',
     }));
 
-    // Slate-blue interior paint liner on Laundry Room West wall around Laundry Window (aud_laundry_1 & aud_laundry_2!)
     g.add(buildWallWithOpenings({
       axis: 'z',
       fixedPos: HOUSE.xMin + 0.006,
@@ -643,13 +685,12 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       end: NORTH.zLivingN - wT / 2,
       height: H,
       thickness: 0.01,
-      openings: [{ s0: -7.35, s1: -6.40, y0: 0.88, y1: 2.02 }],
+      openings: [{ s0: lwZ0, s1: lwZ1, y0: 0.88, y1: 2.02 }],
       material: mats.wallBlue,
       namePrefix: 'Laundry_BlueLinerW',
     }));
 
-    // Yellow Vertical Board-and-Batten Siding on Sunroom East wall (X = -3.932 to avoid Z-fighting with Siding_West!) + Laundry Window exterior trim & white eave soffit (sun_02, sun_06, sun_07!)
-    const xSunSiding = HOUSE.xMin - extT - 0.022; // -3.932
+    const xSunSiding = HOUSE.xMin - extT - 0.022;
     function addSunYellowPatch(z0, z1, y0, y1, name) {
       const len = z1 - z0;
       const ph = y1 - y0;
@@ -662,17 +703,15 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       m.position.set(xSunSiding, (y0 + y1) / 2, (z0 + z1) / 2);
       g.add(m);
     }
-    addSunYellowPatch(-8.00, -7.35, 0.00, H, 'Sunroom_YellowSiding_N');
-    addSunYellowPatch(-6.40, -4.85, 0.00, H, 'Sunroom_YellowSiding_S');
-    addSunYellowPatch(-7.35, -6.40, 0.00, 0.88, 'Sunroom_YellowSiding_Low');
-    addSunYellowPatch(-7.35, -6.40, 2.02, H, 'Sunroom_YellowSiding_Head');
+    addSunYellowPatch(NORTH.zKitN, lwZ0, 0.00, H, 'Sunroom_YellowSiding_N');
+    addSunYellowPatch(lwZ1, NORTH.zSunS, 0.00, H, 'Sunroom_YellowSiding_S');
+    addSunYellowPatch(lwZ0, lwZ1, 0.00, 0.88, 'Sunroom_YellowSiding_Low');
+    addSunYellowPatch(lwZ0, lwZ1, 2.02, H, 'Sunroom_YellowSiding_Head');
 
-    // Crisp wide white exterior window casing + dark-brown 2x2 sash on Blue Laundry window facing into Sunroom (sun_06, sun_07!)
     const lwTrim = 0.095;
-    const lwMidZ = (-7.35 - 6.40) / 2; // -6.875
-    const lwW = 0.95;
-    const lwH = 1.14; // 0.88..2.02
-    const lwMidY = (0.88 + 2.02) / 2; // 1.45
+    const lwW = lwZ1 - lwZ0;
+    const lwH = 1.14;
+    const lwMidY = (0.88 + 2.02) / 2;
     const lwX = xSunSiding - 0.014;
     const lwTop = makeMesh(new THREE.BoxGeometry(0.024, lwTrim, lwW + lwTrim * 2), mats.trimWhite, 'Sunroom_LaundryWinTrim_Top');
     lwTop.position.set(lwX, 2.02 + lwTrim / 2, lwMidZ);
@@ -680,34 +719,31 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     const lwBot = makeMesh(new THREE.BoxGeometry(0.028, 0.04, lwW + lwTrim * 2), mats.trimWhite, 'Sunroom_LaundryWinTrim_Bot');
     lwBot.position.set(lwX, 0.86, lwMidZ);
     g.add(lwBot);
-    [-7.35 - lwTrim / 2, -6.40 + lwTrim / 2].forEach((tz, ti) => {
+    [lwZ0 - lwTrim / 2, lwZ1 + lwTrim / 2].forEach((tz, ti) => {
       const side = makeMesh(new THREE.BoxGeometry(0.024, lwH + lwTrim, lwTrim), mats.trimWhite, `Sunroom_LaundryWinTrim_Side_${ti}`);
       side.position.set(lwX, lwMidY + lwTrim / 2 - 0.02, tz);
       g.add(side);
     });
-    // Dark metal exterior drip sill on Sunroom side of Blue Laundry window (unified mid-wall dark sash, 2x2 muntins & single glass live in Laundry_Win below!)
     const lwSill = makeMesh(new THREE.BoxGeometry(0.09, 0.018, lwW + 0.04), mats.castIron, 'Sunroom_LaundryDripSill');
     lwSill.position.set(xSunSiding - 0.02, 0.885, lwMidZ);
     g.add(lwSill);
 
-    // White boxed house roof-eave soffit overhang running along top of East yellow wall inside Sunroom (sun_02, sun_06, sun_07!)
-    const eastSoffit = makeMesh(new THREE.BoxGeometry(0.32, 0.22, NORTH.zSunS - NORTH.zKitN), mats.trimWhite, 'Sunroom_EastWhiteEaveSoffit');
-    eastSoffit.position.set(xSunSiding - 0.16, H - 0.02, (NORTH.zKitN + NORTH.zSunS) / 2);
+    const eastSoffit = makeMesh(new THREE.BoxGeometry(0.49, 0.22, NORTH.zSunS - NORTH.zKitN), mats.trimWhite, 'Sunroom_EastWhiteEaveSoffit');
+    eastSoffit.position.set(xSunSiding - 0.245, H - 0.02, (NORTH.zKitN + NORTH.zSunS) / 2);
     g.add(eastSoffit);
 
-    // Panoramic Living Room 2-Bay Window: unified mid-wall 2x3 spröjs grids & single transparent glass (identical inside aud_living_dining & outside cal_west_full!)
-    const livWinX = HOUSE.xMin - extT / 2; // -3.83 (exact mid-wall!)
+    // Panoramic Living Room 2-Bay Window
+    const livWinX = HOUSE.xMin - extT / 2;
     const panGlass = makeMesh(new THREE.PlaneGeometry(2.34, 1.24), mats.glassClear, 'Living_PanoramicGlass');
     panGlass.rotation.y = Math.PI / 2;
-    panGlass.position.set(livWinX, 1.42, -2.60);
+    panGlass.position.set(livWinX, 1.42, panMidZ);
     panGlass.castShadow = false;
     g.add(panGlass);
 
-    // Central dark-wood structural mullion + crisp unified 2x3 dark-brown window muntin bars per bay (cal_west_full & aud_living_dining!)
-    const mulMid = makeMesh(new THREE.BoxGeometry(0.14, 1.28, 0.085), mats.darkWood, 'Living_WinMullion_Mid');
-    mulMid.position.set(livWinX, 1.42, -2.60);
+    const mulMid = makeMesh(new THREE.BoxGeometry(0.16, 1.28, 0.085), mats.darkWood, 'Living_WinMullion_Mid');
+    mulMid.position.set(livWinX, 1.42, panMidZ);
     g.add(mulMid);
-    [-3.19, -2.01].forEach((mz, mi) => {
+    [panMidZ - 0.59, panMidZ + 0.59].forEach((mz, mi) => {
       const mV = makeMesh(new THREE.BoxGeometry(0.052, 1.24, 0.026), mats.darkWood, `Living_SprojsV_${mi}`);
       mV.position.set(livWinX, 1.42, mz);
       g.add(mV);
@@ -719,24 +755,21 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     });
 
     const panBench = makeMesh(new THREE.BoxGeometry(0.32, 0.045, 2.46), mats.darkWood, 'Living_WindowBench');
-    panBench.position.set(HOUSE.xMin + 0.10, 0.78, -2.60);
+    panBench.position.set(HOUSE.xMin + 0.10, 0.78, panMidZ);
     g.add(panBench);
-    // Pale cream recessed radiator cover box underneath panoramic windowsill bench (liv_1 & aud_living_dining!)
     const panRadBox = makeMesh(new THREE.BoxGeometry(0.20, 0.46, 2.38), mats.floorLaundryLight, 'Living_WindowRadiatorBox');
-    panRadBox.position.set(HOUSE.xMin + 0.10, 0.52, -2.60);
+    panRadBox.position.set(HOUSE.xMin + 0.10, 0.52, panMidZ);
     g.add(panRadBox);
-    // Curtain rod + dark floral valance spanning windows & patio door
     const panRod = makeMesh(new THREE.CylinderGeometry(0.012, 0.012, 3.62, 10), mats.darkWood, 'Living_ValanceRod');
     panRod.rotation.x = Math.PI / 2;
-    panRod.position.set(HOUSE.xMin + 0.10, 2.22, -3.05);
+    panRod.position.set(HOUSE.xMin + 0.10, 2.22, panMidZ - 0.45);
     g.add(panRod);
     const panValance = makeMesh(new THREE.BoxGeometry(0.04, 0.34, 3.44), mats.curtainDark, 'Living_FloralValance');
-    panValance.position.set(HOUSE.xMin + 0.10, 2.04, -3.05);
+    panValance.position.set(HOUSE.xMin + 0.10, 2.04, panMidZ - 0.45);
     g.add(panValance);
 
-    // Two Traditional Swedish 7-Candle Advent Candelabra (red wooden South + brass North) + 3 Potted Green Plants + Brass Cachepot! (liv_1 & liv_3!)
     const redCandMat = new THREE.MeshStandardMaterial({ color: 0x8a242c, roughness: 0.55 });
-    [[-2.02, redCandMat], [-3.18, mats.brass]].forEach(([cz, cMat], ci) => {
+    [[panMidZ + 0.58, redCandMat], [panMidZ - 0.58, mats.brass]].forEach(([cz, cMat], ci) => {
       const cand = new THREE.Group();
       cand.name = `Living_AdventCandelabra_${ci}`;
       cand.position.set(HOUSE.xMin + 0.10, 0.81, cz);
@@ -754,8 +787,7 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       }
       g.add(cand);
     });
-    // 3 green potted houseplants + round brass pot on windowsill (liv_1, liv_3 & aud_living_dining!)
-    [-1.56, -2.52, -3.62].forEach((pz, pi) => {
+    [panMidZ + 1.04, panMidZ + 0.08, panMidZ - 1.02].forEach((pz, pi) => {
       const pot = makeMesh(new THREE.CylinderGeometry(0.055, 0.042, 0.10, 10), mats.darkWood, `LivWin_Pot_${pi}`);
       pot.position.set(HOUSE.xMin + 0.11, 0.855, pz);
       g.add(pot);
@@ -764,10 +796,13 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       g.add(fol);
     });
     const brassPot = makeMesh(new THREE.CylinderGeometry(0.075, 0.055, 0.12, 14), mats.brass, 'LivWin_BrassCachepot');
-    brassPot.position.set(HOUSE.xMin + 0.11, 0.865, -2.82);
+    brassPot.position.set(HOUSE.xMin + 0.11, 0.865, panMidZ - 0.22);
     g.add(brassPot);
 
-    // Living Room Glass Patio Door opening onto Wooden Deck: TRUE open-aperture 6-pane dark-brown glazed door aligned with panoramic bars! (cal_west_full & aud_living_dining!)
+    // Living Room Glass Patio Door
+    const patioDoorPivot = new THREE.Group();
+    patioDoorPivot.name = 'Living_PatioDoor_Pivot';
+    patioDoorPivot.position.set(livWinX, 0, patZ0);
     const patioDoor = buildGlazedDoor({
       width: 0.85, height: 2.06, thickness: 0.07,
       winW: 0.67, winY0: 0.64, winY1: 1.98,
@@ -776,74 +811,82 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       name: 'Living_PatioDoor',
     });
     patioDoor.rotation.y = Math.PI / 2;
-    patioDoor.position.set(livWinX, 0, -4.275);
-    g.add(patioDoor);
+    patioDoor.position.set(0, 0, 0.425);
+    patioDoorPivot.add(patioDoor);
+    [-0.055, 0.055].forEach((hx, hi) => {
+      const hdl = makeMesh(new THREE.BoxGeometry(0.055, 0.02, 0.11), mats.chrome, `PatioDoor_Handle_${hi}`);
+      hdl.position.set(hx, 1.00, 0.76);
+      patioDoorPivot.add(hdl);
+    });
+    g.add(patioDoorPivot);
+    doors.push({
+      id: 'Living_PatioDoor', label: 'Altandörr',
+      pivot: patioDoorPivot, type: 'hinge',
+      closedVal: 0, openVal: -1.48, isOpen: false, center: [livWinX, 1.0, patMidZ],
+    });
     const patioMat = makeMesh(new THREE.BoxGeometry(0.46, 0.01, 0.72), mats.brownLeather, 'Living_PatioDoormat');
-    patioMat.position.set(HOUSE.xMin + 0.28, 0.008, -4.275);
+    patioMat.position.set(HOUSE.xMin + 0.28, 0.008, patMidZ);
     patioMat.castShadow = false;
     g.add(patioMat);
 
-    // Framed Nordic Seascape Painting above SW leather armchair (liv_3.jpg) & Dark-Framed Portrait behind NW Christmas Tree (liv_5.jpg!)
     const seaFrame = makeMesh(new THREE.BoxGeometry(0.028, 0.56, 0.76), mats.darkWood, 'Living_SW_SeascapeFrame');
-    seaFrame.position.set(HOUSE.xMin + 0.018, 1.58, -0.82);
+    seaFrame.position.set(HOUSE.xMin + 0.018, 1.58, NORTH.zSeam - 0.68);
     g.add(seaFrame);
     const seaCanvas = makeMesh(new THREE.BoxGeometry(0.012, 0.48, 0.68), mats.livingSeaArt, 'Living_SW_SeascapeArt');
-    seaCanvas.position.set(HOUSE.xMin + 0.032, 1.58, -0.82);
+    seaCanvas.position.set(HOUSE.xMin + 0.032, 1.58, NORTH.zSeam - 0.68);
     g.add(seaCanvas);
 
     const nwPortFrame = makeMesh(new THREE.BoxGeometry(0.028, 0.52, 0.42), mats.castIron, 'Living_NW_PortraitFrame');
-    nwPortFrame.position.set(HOUSE.xMin + 0.018, 1.56, -5.22);
+    nwPortFrame.position.set(HOUSE.xMin + 0.018, 1.56, NORTH.zLivingN + 0.62);
     g.add(nwPortFrame);
     const nwPortCanvas = makeMesh(
       new THREE.BoxGeometry(0.012, 0.44, 0.34),
       new THREE.MeshStandardMaterial({ color: 0x3b302b, roughness: 0.75 }),
       'Living_NW_PortraitArt'
     );
-    nwPortCanvas.position.set(HOUSE.xMin + 0.032, 1.56, -5.22);
+    nwPortCanvas.position.set(HOUSE.xMin + 0.032, 1.56, NORTH.zLivingN + 0.62);
     g.add(nwPortCanvas);
 
-    // Blue Laundry Window: unified mid-wall dark-wood perimeter sash, 2x2 muntin cross & single transparent glass looking into Sunroom! (sun_06, sun_07, laun_3 & laun_12!)
-    const launWinX = HOUSE.xMin - extT / 2; // -3.83 (exact mid-wall!)
+    // Blue Laundry Window
+    const launWinX = HOUSE.xMin - extT / 2;
     const launGlass = makeMesh(new THREE.PlaneGeometry(0.91, 1.10), mats.glassClear, 'Laundry_WinGlass');
     launGlass.rotation.y = Math.PI / 2;
-    launGlass.position.set(launWinX, 1.45, -6.875);
+    launGlass.position.set(launWinX, 1.45, lwMidZ);
     launGlass.castShadow = false;
     g.add(launGlass);
     [1.995, 0.905].forEach((wy, wi) => {
-      const fH = makeMesh(new THREE.BoxGeometry(0.14, 0.052, 0.96), mats.darkWood, `Laundry_WinFrameH_${wi}`);
-      fH.position.set(launWinX, wy, -6.875);
+      const fH = makeMesh(new THREE.BoxGeometry(0.16, 0.052, 0.96), mats.darkWood, `Laundry_WinFrameH_${wi}`);
+      fH.position.set(launWinX, wy, lwMidZ);
       g.add(fH);
     });
-    [-7.325, -6.425].forEach((wz, wi) => {
-      const fV = makeMesh(new THREE.BoxGeometry(0.14, 1.14, 0.052), mats.darkWood, `Laundry_WinFrameV_${wi}`);
+    [lwZ0 + 0.025, lwZ1 - 0.025].forEach((wz, wi) => {
+      const fV = makeMesh(new THREE.BoxGeometry(0.16, 1.14, 0.052), mats.darkWood, `Laundry_WinFrameV_${wi}`);
       fV.position.set(launWinX, 1.45, wz);
       g.add(fV);
     });
     const launMulV = makeMesh(new THREE.BoxGeometry(0.052, 1.10, 0.028), mats.darkWood, 'Laundry_WinMulV');
-    launMulV.position.set(launWinX, 1.45, -6.875);
+    launMulV.position.set(launWinX, 1.45, lwMidZ);
     g.add(launMulV);
     const launMulH = makeMesh(new THREE.BoxGeometry(0.052, 0.028, 0.91), mats.darkWood, 'Laundry_WinMulH');
-    launMulH.position.set(launWinX, 1.45, -6.875);
+    launMulH.position.set(launWinX, 1.45, lwMidZ);
     g.add(launMulH);
-    // Semi-sheer white roller blind pulled halfway down + top roller tube & bottom rail (laun_3 & laun_12!)
     const launBlindMat = new THREE.MeshStandardMaterial({ color: 0xf4f5f2, roughness: 0.65, transparent: true, opacity: 0.84 });
     const launShade = makeMesh(new THREE.BoxGeometry(0.018, 0.50, 0.90), launBlindMat, 'Laundry_RollerShade');
-    launShade.position.set(HOUSE.xMin + 0.028, 1.74, -6.875);
+    launShade.position.set(HOUSE.xMin + 0.028, 1.74, lwMidZ);
     g.add(launShade);
     const launRoller = makeMesh(new THREE.CylinderGeometry(0.018, 0.018, 0.92, 10), mats.trimWhite, 'Laundry_RollerTube');
     launRoller.rotation.x = Math.PI / 2;
-    launRoller.position.set(HOUSE.xMin + 0.025, 1.98, -6.875);
+    launRoller.position.set(HOUSE.xMin + 0.025, 1.98, lwMidZ);
     g.add(launRoller);
     const launRad = makeMesh(new THREE.BoxGeometry(0.07, 0.46, 0.56), mats.whiteCab, 'Laundry_WestRadiator');
-    launRad.position.set(HOUSE.xMin + 0.055, 0.38, -6.88);
+    launRad.position.set(HOUSE.xMin + 0.055, 0.38, lwMidZ);
     g.add(launRad);
-    // Cleaning spray bottle in front of radiator + leaning mop handle (laun_3 & laun_12!)
     const sprayBot = makeMesh(new THREE.CylinderGeometry(0.032, 0.038, 0.22, 10), new THREE.MeshStandardMaterial({ color: 0x2a66ad, roughness: 0.4 }), 'Laundry_RadSprayBottle');
-    sprayBot.position.set(HOUSE.xMin + 0.14, 0.11, -6.72);
+    sprayBot.position.set(HOUSE.xMin + 0.14, 0.11, lwMidZ + 0.15);
     tagClutter(sprayBot);
     g.add(sprayBot);
     const leanHandle = makeMesh(new THREE.CylinderGeometry(0.010, 0.010, 1.10, 8), mats.chrome, 'Laundry_LeaningPole');
-    leanHandle.position.set(HOUSE.xMin + 0.11, 0.55, -7.18);
+    leanHandle.position.set(HOUSE.xMin + 0.11, 0.55, lwMidZ - 0.30);
     leanHandle.rotation.z = -0.06;
     tagClutter(leanHandle);
     g.add(leanHandle);
@@ -852,106 +895,119 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     archGroup.add(g);
   }
 
-  // 2c. True North Exterior Walls (Kitchen North Z=-8.00, Yellow Utility North Z=-9.65, Yellow Corridor West End X=-5.45)
+  // 2c. True North Exterior Walls (Kitchen North Z=-7.81, Yellow Utility North Z=-9.86, Yellow Corridor West End X=-6.25)
   {
     const g = new THREE.Group();
     g.name = 'NorthWall_North_Exterior';
 
-    // Kitchen North Exterior Wall (Z = -8.00, X: +0.45 .. +4.35)
     const kitN = makeMesh(new THREE.BoxGeometry(HOUSE.xMax - HOUSE.spineX + extT, H, extT), mats.wallWhite, 'Kitchen_NorthExtWall');
     kitN.position.set((HOUSE.spineX + HOUSE.xMax) / 2 + extT / 2, H / 2, NORTH.zKitN - extT / 2);
     g.add(kitN);
 
-    // Yellow Utility Corridor North Wall (Z = -9.65, X: -5.45 .. +0.85)
-    const utilN = makeMesh(new THREE.BoxGeometry(NORTH.xUtilE - NORTH.xUtilW + extT * 2, H, extT), mats.wallYellow, 'Utility_NorthWall');
-    utilN.position.set((NORTH.xUtilW + NORTH.xUtilE) / 2, H / 2, NORTH.zUtilN - extT / 2);
-    g.add(utilN);
+    const uGarX0 = -1.27, uGarX1 = -0.43, uGarMidX = -0.85;
+    g.add(buildWallWithOpenings({
+      axis: 'x',
+      fixedPos: NORTH.zUtilN - wT / 2,
+      start: NORTH.xUtilW - extT,
+      end: NORTH.xUtilE + extT,
+      height: H,
+      thickness: wT,
+      openings: [{ s0: uGarX0, s1: uGarX1, y0: 0, y1: 2.02 }],
+      material: mats.wallYellow,
+      namePrefix: 'Utility_NorthWall',
+    }));
 
-    // Yellow Utility Corridor West End Wall (X = -5.84, Z: -9.81 .. -8.16, stopping cleanly behind Sunroom Red Brick Wall!)
-    const utilW = makeMesh(new THREE.BoxGeometry(extT, H, Math.abs(NORTH.zUtilN - NORTH.zKitN)), mats.wallYellow, 'Utility_WestWall');
-    utilW.position.set(NORTH.xUtilW - extT / 2, H / 2, (NORTH.zUtilN + NORTH.zKitN) / 2 - extT);
+    const utilW = makeMesh(new THREE.BoxGeometry(extT, H, Math.abs(NORTH.zUtilN - (NORTH.zKitN - extT))), mats.wallYellow, 'Utility_WestWall');
+    utilW.position.set(NORTH.xUtilW - extT / 2, H / 2, (NORTH.zUtilN + (NORTH.zKitN - extT)) / 2);
     g.add(utilW);
     const endCloset = makeMesh(new THREE.BoxGeometry(0.04, 2.12, 0.86), mats.doorWhite, 'Utility_EndDoubleCloset');
-    endCloset.position.set(NORTH.xUtilW + 0.022, 1.06, -8.56);
+    endCloset.position.set(NORTH.xUtilW + 0.022, 1.06, NORTH.zKitN - 0.72);
     g.add(endCloset);
     const endClosetSeam = makeMesh(new THREE.BoxGeometry(0.046, 2.10, 0.008), mats.hallRug, 'Utility_EndClosetSeam');
-    endClosetSeam.position.set(NORTH.xUtilW + 0.024, 1.06, -8.56);
+    endClosetSeam.position.set(NORTH.xUtilW + 0.024, 1.06, NORTH.zKitN - 0.72);
     g.add(endClosetSeam);
     const endClosetKnob = makeMesh(new THREE.SphereGeometry(0.016, 8, 8), mats.porcelain, 'Utility_EndClosetKnob');
-    endClosetKnob.position.set(NORTH.xUtilW + 0.052, 1.06, -8.92);
+    endClosetKnob.position.set(NORTH.xUtilW + 0.052, 1.06, NORTH.zKitN - 1.08);
     g.add(endClosetKnob);
 
-    // Garage Door on Yellow Corridor North Wall + Painted Yellow Pilaster + Wide Walnut Round Mirror + Radiator/Shelf + Red Fire Extinguisher! (util_2, util_3, util_10!)
-    const garDoor = makeMesh(new THREE.BoxGeometry(0.84, 2.02, 0.04), mats.doorWhite, 'Utility_GarageDoor');
-    garDoor.position.set(-0.55, 1.01, NORTH.zUtilN + 0.025);
-    g.add(garDoor);
-    const garDoorHdl = makeMesh(new THREE.BoxGeometry(0.11, 0.02, 0.07), mats.chrome, 'Utility_GarageDoorHandle');
-    garDoorHdl.position.set(-0.22, 1.00, NORTH.zUtilN + 0.06);
-    g.add(garDoorHdl);
-    addDarkCasing(g, { axis: 'x', fixedPos: NORTH.zUtilN + 0.02, s0: -0.97, s1: -0.13, depth: 0.06, mat: mats.darkWood, name: 'GarDoorFrame' });
+    const utilGarPivot = new THREE.Group();
+    utilGarPivot.name = 'Utility_GarageDoor_Pivot';
+    utilGarPivot.position.set(uGarX0, 0, NORTH.zUtilN - 0.04);
+    const garDoor = makeMesh(new THREE.BoxGeometry(0.84, 2.02, 0.048), mats.doorWhite, 'Utility_GarageDoor');
+    garDoor.position.set(0.42, 1.01, 0);
+    utilGarPivot.add(garDoor);
+    [-0.045, 0.045].forEach((hz, hi) => {
+      const hdl = makeMesh(new THREE.BoxGeometry(0.11, 0.02, 0.05), mats.chrome, `Utility_GarageDoorHandle_${hi}`);
+      hdl.position.set(0.75, 1.00, hz);
+      utilGarPivot.add(hdl);
+    });
+    g.add(utilGarPivot);
+    doors.push({
+      id: 'Utility_GarageDoor', label: 'Garagedörr (inre)',
+      pivot: utilGarPivot, type: 'hinge',
+      closedVal: 0, openVal: 1.45, isOpen: false, center: [uGarMidX, 1.0, NORTH.zUtilN - 0.04],
+    });
+    addDarkCasing(g, { axis: 'x', fixedPos: NORTH.zUtilN + 0.02, s0: uGarX0, s1: uGarX1, depth: 0.06, mat: mats.darkWood, name: 'GarDoorFrame' });
 
-    // Subtle painted-yellow wall pilaster step-out just West of Garage Door (aud_util_1 & util_3!)
     const uPilaster = makeMesh(new THREE.BoxGeometry(0.24, H, 0.14), mats.wallYellow, 'Utility_NorthWallPilaster');
-    uPilaster.position.set(-1.12, H / 2, NORTH.zUtilN + 0.07);
+    uPilaster.position.set(uGarX0 - 0.15, H / 2, NORTH.zUtilN + 0.07);
     g.add(uPilaster);
 
-    // Wide Flat Dark-Walnut Round Mirror (util_2 & util_10!)
+    const uMirX = NORTH.xUtilE - 0.40;
     const uMirRim = makeMesh(new THREE.RingGeometry(0.24, 0.36, 28), mats.darkWood, 'Utility_RoundMirrorRim');
-    uMirRim.position.set(0.44, 1.56, NORTH.zUtilN + 0.032);
+    uMirRim.position.set(uMirX, 1.56, NORTH.zUtilN + 0.032);
     g.add(uMirRim);
     const uMirDepth = makeMesh(new THREE.CylinderGeometry(0.36, 0.36, 0.028, 28), mats.darkWood, 'Utility_RoundMirrorBack');
     uMirDepth.rotation.x = Math.PI / 2;
-    uMirDepth.position.set(0.44, 1.56, NORTH.zUtilN + 0.016);
+    uMirDepth.position.set(uMirX, 1.56, NORTH.zUtilN + 0.016);
     g.add(uMirDepth);
     const uMirGlass = makeMesh(new THREE.CircleGeometry(0.24, 24), mats.mirror, 'Utility_RoundMirrorGlass');
-    uMirGlass.position.set(0.44, 1.56, NORTH.zUtilN + 0.034);
+    uMirGlass.position.set(uMirX, 1.56, NORTH.zUtilN + 0.034);
     g.add(uMirGlass);
 
-    // White Ribbed Radiator + Over-Radiator Shelf with Paper Towel Roll & Gear + Red Fire Extinguisher + Floor Duffel Bag (util_2 & util_10!)
     const uRad = makeMesh(new THREE.BoxGeometry(0.64, 0.48, 0.07), mats.whiteCab, 'Utility_Radiator');
-    uRad.position.set(0.44, 0.44, NORTH.zUtilN + 0.055);
+    uRad.position.set(uMirX, 0.44, NORTH.zUtilN + 0.055);
     g.add(uRad);
     const radTray = makeMesh(new THREE.BoxGeometry(0.56, 0.06, 0.14), mats.hallRug, 'Utility_RadTopTray');
-    radTray.position.set(0.42, 0.76, NORTH.zUtilN + 0.09);
+    radTray.position.set(uMirX - 0.02, 0.76, NORTH.zUtilN + 0.09);
     tagClutter(radTray);
     g.add(radTray);
     const paperRoll = makeMesh(new THREE.CylinderGeometry(0.055, 0.055, 0.22, 12), mats.porcelain, 'Utility_PaperTowelRoll');
     paperRoll.rotation.z = Math.PI / 2;
-    paperRoll.position.set(0.36, 0.84, NORTH.zUtilN + 0.10);
+    paperRoll.position.set(uMirX - 0.08, 0.84, NORTH.zUtilN + 0.10);
     tagClutter(paperRoll);
     g.add(paperRoll);
 
     const fireEx = makeMesh(new THREE.CylinderGeometry(0.062, 0.062, 0.40, 14), mats.fireExRed, 'Fire_Extinguisher');
-    fireEx.position.set(0.02, 0.54, NORTH.zUtilN + 0.08);
+    fireEx.position.set(uGarX1 + 0.15, 0.54, NORTH.zUtilN + 0.08);
     g.add(fireEx);
     const fireLabel = makeMesh(new THREE.CylinderGeometry(0.064, 0.064, 0.14, 14), mats.porcelain, 'FireEx_Label');
-    fireLabel.position.set(0.02, 0.52, NORTH.zUtilN + 0.08);
+    fireLabel.position.set(uGarX1 + 0.15, 0.52, NORTH.zUtilN + 0.08);
     g.add(fireLabel);
     const fireNoz = makeMesh(new THREE.CylinderGeometry(0.015, 0.024, 0.07, 10), mats.castIron, 'FireEx_Valve');
-    fireNoz.position.set(0.02, 0.76, NORTH.zUtilN + 0.08);
+    fireNoz.position.set(uGarX1 + 0.15, 0.76, NORTH.zUtilN + 0.08);
     g.add(fireNoz);
 
-    // Upper white wall shelves mounted on North wall (West half & above patio cushions — attached to wallsExterior.north! aud_util_1, util_13!)
     const uNorthSh1 = makeMesh(new THREE.BoxGeometry(1.90, 0.025, 0.30), mats.trimWhite, 'Utility_NorthUpperShelf');
-    uNorthSh1.position.set(-3.30, 1.88, NORTH.zUtilN + 0.15);
+    uNorthSh1.position.set(-3.60, 1.88, NORTH.zUtilN + 0.15);
     g.add(uNorthSh1);
     const uCratePurp = makeMesh(new THREE.BoxGeometry(0.46, 0.24, 0.26), new THREE.MeshStandardMaterial({ color: 0x3b3d6b, roughness: 0.5 }), 'Utility_NorthPurpleCrate');
-    uCratePurp.position.set(-2.65, 2.02, NORTH.zUtilN + 0.16);
+    uCratePurp.position.set(-2.95, 2.02, NORTH.zUtilN + 0.16);
     tagClutter(uCratePurp);
     g.add(uCratePurp);
     const uBinGreen = makeMesh(new THREE.BoxGeometry(0.32, 0.22, 0.24), new THREE.MeshStandardMaterial({ color: 0x2ea06c, roughness: 0.45 }), 'Utility_NorthGreenBin');
-    uBinGreen.position.set(-3.45, 2.01, NORTH.zUtilN + 0.16);
+    uBinGreen.position.set(-3.75, 2.01, NORTH.zUtilN + 0.16);
     tagClutter(uBinGreen);
     g.add(uBinGreen);
     const uNorthSh2 = makeMesh(new THREE.BoxGeometry(0.86, 0.025, 0.32), mats.trimWhite, 'Utility_CushionTopShelf');
-    uNorthSh2.position.set(-4.68, 1.96, NORTH.zUtilN + 0.16);
+    uNorthSh2.position.set(-5.05, 1.96, NORTH.zUtilN + 0.16);
     g.add(uNorthSh2);
     const uTopWhiteBox = makeMesh(new THREE.BoxGeometry(0.38, 0.28, 0.28), mats.doorWhite, 'Utility_CushionTopWhiteBox');
-    uTopWhiteBox.position.set(-4.84, 2.12, NORTH.zUtilN + 0.17);
+    uTopWhiteBox.position.set(-5.20, 2.12, NORTH.zUtilN + 0.17);
     tagClutter(uTopWhiteBox);
     g.add(uTopWhiteBox);
     const uTopBlueBox = makeMesh(new THREE.BoxGeometry(0.28, 0.24, 0.26), new THREE.MeshStandardMaterial({ color: 0x4b86c4, roughness: 0.45 }), 'Utility_CushionTopBlueBox');
-    uTopBlueBox.position.set(-4.46, 2.10, NORTH.zUtilN + 0.17);
+    uTopBlueBox.position.set(-4.84, 2.10, NORTH.zUtilN + 0.17);
     tagClutter(uTopBlueBox);
     g.add(uTopBlueBox);
 
@@ -959,11 +1015,10 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     archGroup.add(g);
   }
 
-  // 2d. Sunroom Conservatory Sliding Glass Walls (South Z=-4.85 & West X=-8.80) + Red Brick North Wall (Z=-8.00)
+  // 2d. Sunroom Conservatory Sliding Glass Walls (South Z=-3.96 & West X=-9.88) + Red Brick North Wall (Z=-7.81)
   {
-    const xSunE = HOUSE.xMin - extT; // -3.91 (outer West face of main house wall!)
-    // Red Brick Wall separating Sunroom from Yellow Utility Corridor (Z = -8.00, X: -8.80 .. -3.91) with 6-pane glass door at X=-5.32..-4.52
-    // Leaving an authentic ~61 cm exposed red brick pier East of the door for the outdoor sink, white light switch & bulkhead lamp (sun_02, sun_07!)
+    const xSunE = HOUSE.xMin - extT; // -4.83 (outer West face of main house wall!)
+    const sunDoorX0 = -6.24, sunDoorX1 = -5.44, sunDoorMidX = -5.84;
     const brickWall = new THREE.Group();
     brickWall.name = 'Sunroom_RedBrick_Wall';
     const brickSegs = buildWallWithOpenings({
@@ -973,11 +1028,10 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       end: xSunE + extT,
       height: H + 0.16,
       thickness: extT,
-      openings: [{ s0: -5.32, s1: -4.52, y0: 0, y1: 2.04 }], // 6-pane glass door from Yellow Corridor!
+      openings: [{ s0: sunDoorX0, s1: sunDoorX1, y0: 0, y1: 2.04 }],
       material: mats.wallBrick,
       namePrefix: 'Sunroom_Brick',
     });
-    // World-proportioned UVs so every red brick across the West span, door header & East pier has uniform real brick proportions!
     brickSegs.children.forEach((m) => {
       if (!m.geometry || !m.geometry.parameters) return;
       const bw = m.geometry.parameters.width || 1;
@@ -990,15 +1044,13 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     });
     brickWall.add(brickSegs);
 
-    // Dark-brown recessed outer door frame jamb & warm oak threshold strip (sun_02, sun_07!)
-    addDarkCasing(brickWall, { axis: 'x', fixedPos: NORTH.zKitN - 0.03, s0: -5.32, s1: -4.52, height: 2.04, depth: 0.09, mat: mats.darkWood, name: 'Sunroom_DoorOuterJamb' });
-    const sThresh = makeMesh(new THREE.BoxGeometry(0.82, 0.018, 0.18), mats.oakWood, 'Sunroom_DoorOakThreshold');
-    sThresh.position.set(-4.92, 0.009, NORTH.zKitN - 0.06);
+    addDarkCasing(brickWall, { axis: 'x', fixedPos: NORTH.zKitN - 0.03, s0: sunDoorX0, s1: sunDoorX1, height: 2.04, depth: 0.09, mat: mats.darkWood, name: 'Sunroom_DoorOuterJamb' });
+    const sThresh = makeMesh(new THREE.BoxGeometry(0.82, 0.018, 0.24), mats.oakWood, 'Sunroom_DoorOakThreshold');
+    sThresh.position.set(sunDoorMidX, 0.009, NORTH.zKitN - 0.10);
     brickWall.add(sThresh);
 
-    // Dark-brown TRUE open-aperture 6-pane glass door swung ajar SOUTH (+Z) into Sunroom (hinged West jamb X=-5.30, see-through into Yellow Utility! sun_02, sun_07, aud_sunroom_2!)
     const sDoorPivot = new THREE.Group();
-    sDoorPivot.position.set(-5.30, 0, NORTH.zKitN);
+    sDoorPivot.position.set(sunDoorX0 + 0.02, 0, NORTH.zKitN);
     sDoorPivot.rotation.y = -1.24;
     const sDoor = buildGlazedDoor({
       width: 0.78, height: 2.02, thickness: 0.05,
@@ -1008,7 +1060,6 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     });
     sDoor.position.set(0.39, 0, 0);
     sDoorPivot.add(sDoor);
-    // Brushed chrome door lever handle, rose escutcheon & upper cylinder deadbolt lock (sun_07!)
     const sHdlPlate = makeMesh(new THREE.CylinderGeometry(0.024, 0.024, 0.072, 12), mats.chrome, 'Sunroom_DoorHandleRose');
     sHdlPlate.rotation.x = Math.PI / 2;
     sHdlPlate.position.set(0.70, 0.99, 0);
@@ -1021,10 +1072,13 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     sLockCyl.position.set(0.70, 1.09, 0);
     sDoorPivot.add(sHdlPlate, sHdlBar, sHdlBarB, sLockCyl);
     brickWall.add(sDoorPivot);
+    doors.push({
+      id: 'Sunroom_6PaneDoor', label: 'Uterumsdörr',
+      pivot: sDoorPivot, type: 'hinge',
+      closedVal: 0, openVal: -1.36, isOpen: true, center: [sunDoorMidX, 1.0, NORTH.zKitN],
+    });
 
-    // Three authentic white round caged outdoor bulkhead lamps along Red Brick North wall (sun_01, sun_02, sun_04, sun_05, sun_07, aud_sunroom_2!)
-    // #0 on East brick pier above outdoor sink (-4.22), #1 center-west above firewood/chairs (-6.45), #2 West above upside-down table (-8.12)
-    [-4.22, -6.45, -8.12].forEach((bx, i) => {
+    [xSunE - 0.30, -7.40, -9.15].forEach((bx, i) => {
       const lampGrp = new THREE.Group();
       lampGrp.name = `Sunroom_BulkheadLamp_${i}`;
       lampGrp.position.set(bx, 1.92, NORTH.zKitN + 0.005);
@@ -1045,32 +1099,29 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       brickWall.add(lampGrp);
     });
 
-    // Small white square wall light switch on East red brick pier beside sink (sun_02, sun_07!)
     const sunSwitch = makeMesh(new THREE.BoxGeometry(0.085, 0.085, 0.032), mats.trimWhite, 'Sunroom_BrickLightSwitch');
-    sunSwitch.position.set(-4.44, 1.06, NORTH.zKitN + 0.016);
+    sunSwitch.position.set(sunDoorX1 + 0.10, 1.06, NORTH.zKitN + 0.016);
     brickWall.add(sunSwitch);
 
-    // Coiled white electrical power cord loop on red brick wall above middle bulkhead lamp feeding ceiling infrared heater (aud_sunroom_2!)
     const cordLoop = makeMesh(new THREE.TorusGeometry(0.095, 0.006, 6, 20), mats.trimWhite, 'Sunroom_HeaterWallCordLoop');
-    cordLoop.position.set(-6.68, 2.15, NORTH.zKitN + 0.014);
+    cordLoop.position.set(-7.62, 2.15, NORTH.zKitN + 0.014);
     const cordLead = makeMesh(new THREE.CylinderGeometry(0.005, 0.005, 0.34, 6), mats.trimWhite, 'Sunroom_HeaterCordLead');
     cordLead.rotation.x = Math.PI / 2;
     cordLead.rotation.z = -0.22;
-    cordLead.position.set(-6.61, 2.27, NORTH.zKitN + 0.16);
+    cordLead.position.set(-7.55, 2.27, NORTH.zKitN + 0.16);
     brickWall.add(cordLoop, cordLead);
 
     archGroup.add(brickWall);
 
-    // Sunroom White-Framed Sliding Glass Walls (South Z=-4.85 & West X=-8.80, verified vs sun_03, sun_04, sun_06, gar_10_deck_wide!)
+    // Sunroom White-Framed Sliding Glass Walls (5.05 x 3.85 m: 4 South bays, 3 West bays!)
     const sunGlass = new THREE.Group();
     sunGlass.name = 'Sunroom_SlidingGlass_Walls';
-    const sunW = xSunE - NORTH.xSunW; // 4.89m
-    const sunD = NORTH.zSunS - NORTH.zKitN; // 3.15m
+    const sunW = xSunE - NORTH.xSunW; // 5.05m
+    const sunD = NORTH.zSunS - NORTH.zKitN; // 3.85m
     const glassTopY = 2.18;
     const southRoofY = 2.38;
     const blackTrimMat = new THREE.MeshStandardMaterial({ name: 'Sunroom_BlackRoofEdge', color: 0x1c1e22, roughness: 0.42, metalness: 0.35 });
 
-    // Chunky SW white corner box post + NW & SE corner posts (gar_10_deck_wide!)
     const swPost = makeMesh(new THREE.BoxGeometry(0.15, southRoofY, 0.15), mats.trimWhite, 'Sunroom_SWCornerPost');
     swPost.position.set(NORTH.xSunW, southRoofY / 2, NORTH.zSunS);
     const sePost = makeMesh(new THREE.BoxGeometry(0.10, southRoofY, 0.10), mats.trimWhite, 'Sunroom_SECornerPost');
@@ -1079,23 +1130,41 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     nwPost.position.set(NORTH.xSunW, 1.26, NORTH.zKitN + 0.02);
     sunGlass.add(swPost, sePost, nwPost);
 
-    // South sliding glass wall: 3 West panels + thick intermediate structural white post (-5.85) + 2 East panels (gar_10_deck_wide & sun_03, sun_06!)
-    const sGlassPane = makeMesh(new THREE.PlaneGeometry(sunW - 0.12, glassTopY - 0.08), mats.glassClear, 'Sunroom_SouthGlass');
-    sGlassPane.position.set((NORTH.xSunW + xSunE) / 2, glassTopY / 2 + 0.02, NORTH.zSunS);
-    sGlassPane.castShadow = false;
-    sunGlass.add(sGlassPane);
+    const slideX0 = xSunE - 1.02; // -5.85 (1 m East sliding glass door panel)
+    const fixedSpan = slideX0 - (NORTH.xSunW + 0.06);
+    const sGlassFixed = makeMesh(new THREE.PlaneGeometry(fixedSpan, glassTopY - 0.08), mats.glassClear, 'Sunroom_SouthGlassFixed');
+    sGlassFixed.position.set(NORTH.xSunW + 0.06 + fixedSpan / 2, glassTopY / 2 + 0.02, NORTH.zSunS);
+    sGlassFixed.castShadow = false;
+    sunGlass.add(sGlassFixed);
     const sMidPost = makeMesh(new THREE.BoxGeometry(0.11, southRoofY, 0.11), mats.trimWhite, 'SunSouth_StructuralMidPost');
-    sMidPost.position.set(-5.85, southRoofY / 2, NORTH.zSunS);
+    sMidPost.position.set(NORTH.xSunW + sunW * 0.50, southRoofY / 2, NORTH.zSunS);
     sunGlass.add(sMidPost);
-    // Slim white aluminum sliding-door stiles with recessed silver vertical finger-pull slots (sun_06!)
-    [-7.82, -6.84, -4.88].forEach((sx, si) => {
+    [NORTH.xSunW + sunW * 0.25, NORTH.xSunW + sunW * 0.75].forEach((sx, si) => {
       const stile = makeMesh(new THREE.BoxGeometry(0.056, glassTopY - 0.04, 0.068), mats.trimWhite, `SunSouth_SlideStile_${si}`);
       stile.position.set(sx, glassTopY / 2 + 0.02, NORTH.zSunS + (si % 2 === 0 ? -0.012 : 0.012));
       const pull = makeMesh(new THREE.BoxGeometry(0.014, 0.13, 0.074), mats.stainless, `SunSouth_FingerPull_${si}`);
       pull.position.set(sx, 1.04, NORTH.zSunS + (si % 2 === 0 ? -0.012 : 0.012));
       sunGlass.add(stile, pull);
     });
-    // Brushed silver aluminum multi-track bottom floor sliding rail + white header fascia + black roof-edge trim (sun_03, sun_06, gar_10!)
+    const sunSlideDoor = new THREE.Group();
+    sunSlideDoor.name = 'Sunroom_SlidingGlassDoor_Pivot';
+    const slideW = (xSunE - 0.06) - slideX0;
+    const slideGlass = makeMesh(new THREE.PlaneGeometry(slideW, glassTopY - 0.08), mats.glassClear, 'SunSouth_SlideDoorGlass');
+    slideGlass.position.set(slideX0 + slideW / 2, glassTopY / 2 + 0.02, NORTH.zSunS + 0.016);
+    slideGlass.castShadow = false;
+    const slideStileL = makeMesh(new THREE.BoxGeometry(0.056, glassTopY - 0.04, 0.068), mats.trimWhite, 'SunSouth_SlideDoorStileL');
+    slideStileL.position.set(slideX0, glassTopY / 2 + 0.02, NORTH.zSunS + 0.016);
+    const slidePull = makeMesh(new THREE.BoxGeometry(0.016, 0.14, 0.078), mats.stainless, 'SunSouth_SlideDoorPull');
+    slidePull.position.set(slideX0, 1.04, NORTH.zSunS + 0.016);
+    const slideStileR = makeMesh(new THREE.BoxGeometry(0.048, glassTopY - 0.04, 0.064), mats.trimWhite, 'SunSouth_SlideDoorStileR');
+    slideStileR.position.set(xSunE - 0.08, glassTopY / 2 + 0.02, NORTH.zSunS + 0.016);
+    sunSlideDoor.add(slideGlass, slideStileL, slidePull, slideStileR);
+    sunGlass.add(sunSlideDoor);
+    doors.push({
+      id: 'Sunroom_SlidingGlassDoor', label: 'Skjutdörr uterum',
+      pivot: sunSlideDoor, type: 'slideX',
+      closedVal: 0, openVal: -0.92, isOpen: false, center: [slideX0 + slideW / 2, 1.0, NORTH.zSunS],
+    });
     const sTrackBot = makeMesh(new THREE.BoxGeometry(sunW, 0.042, 0.125), mats.stainless, 'SunSouth_AlumFloorTrack');
     sTrackBot.position.set((NORTH.xSunW + xSunE) / 2, 0.021, NORTH.zSunS);
     const sTrackTop = makeMesh(new THREE.BoxGeometry(sunW + 0.14, 0.20, 0.12), mats.trimWhite, 'SunSouth_TopHeaderFascia');
@@ -1104,7 +1173,6 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     sBlackEdge.position.set((NORTH.xSunW + xSunE) / 2, southRoofY + 0.025, NORTH.zSunS + 0.075);
     sunGlass.add(sTrackBot, sTrackTop, sBlackEdge);
 
-    // West sliding glass wall: 3 sliding glass bays (Z: -8.00 .. -4.85) + silver aluminum floor track + white horizontal-cladded header band (sun_04!)
     const wGlassPane = makeMesh(new THREE.PlaneGeometry(sunD - 0.12, glassTopY - 0.08), mats.glassClear, 'Sunroom_WestGlass');
     wGlassPane.rotation.y = Math.PI / 2;
     wGlassPane.position.set(NORTH.xSunW, glassTopY / 2 + 0.02, (NORTH.zKitN + NORTH.zSunS) / 2);
@@ -1122,7 +1190,7 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     wHeader.position.set(NORTH.xSunW, 2.31, (NORTH.zKitN + NORTH.zSunS) / 2);
     const wBlackEdge = makeMesh(new THREE.BoxGeometry(0.06, 0.045, sunD + 0.18), blackTrimMat, 'SunWest_BlackRoofTrim');
     wBlackEdge.position.set(NORTH.xSunW - 0.075, 2.475, (NORTH.zKitN + NORTH.zSunS) / 2);
-    wBlackEdge.rotation.x = 0.0508;
+    wBlackEdge.rotation.x = 0.044;
     sunGlass.add(wTrackBot, wHeader, wBlackEdge);
 
     wallsExterior.sunroomGlass = sunGlass;
@@ -1134,9 +1202,11 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     const parts = new THREE.Group();
     parts.name = 'NorthWing_Partitions';
 
-    // Central Spine continuation (STRAIGHT at X = +0.45, Z: -8.00 .. -0.06 — nothing extends into Living Room!):
-    // Opening 1: Kitchen -> Blue Laundry doorway (Z: -7.25 .. -6.40)
-    // Opening 2: Living Room wide double doorway (Z: -3.65 .. -2.15)
+    // Central Spine continuation (X = -0.04):
+    // Opening 1: Kitchen -> Blue Laundry doorway (Z: -7.06 .. -6.21)
+    // Opening 2: User-measured EXACT 126 cm Foyer -> Living Room opening (Z: -3.57 .. -2.31)!
+    const klZ0 = -7.06, klZ1 = -6.21;
+    const livOpenZ0 = -3.57, livOpenZ1 = -2.31; // 1.26 m EXACT user measurement!
     parts.add(buildWallWithOpenings({
       axis: 'z',
       fixedPos: HOUSE.spineX,
@@ -1145,15 +1215,14 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       height: H,
       thickness: wT,
       openings: [
-        { s0: -7.25, s1: -6.40, y0: 0, y1: 2.04 }, // Kitchen -> Laundry door
-        { s0: -3.65, s1: -2.15, y0: 0, y1: 2.08 }, // Wide Living Room double doorway
+        { s0: klZ0, s1: klZ1, y0: 0, y1: 2.04 },
+        { s0: livOpenZ0, s1: livOpenZ1, y0: 0, y1: 2.08 },
       ],
       material: mats.wallWhite,
       namePrefix: 'NorthPart_CentralSpine',
     }));
-    addDarkCasing(parts, { axis: 'z', fixedPos: HOUSE.spineX, s0: -3.65, s1: -2.15, height: 2.08, mat: mats.darkWood, name: 'LivingDoubleDoorFrame' });
+    addDarkCasing(parts, { axis: 'z', fixedPos: HOUSE.spineX, s0: livOpenZ0, s1: livOpenZ1, height: 2.08, mat: mats.darkWood, name: 'LivingDoubleDoorFrame' });
 
-    // Slate-blue paint liner on East wall of Laundry Room around Kitchen doorway + dark-walnut Laundry-side casing (laun_9!)
     parts.add(buildWallWithOpenings({
       axis: 'z',
       fixedPos: HOUSE.spineX - wT / 2 - 0.006,
@@ -1161,23 +1230,28 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       end: NORTH.zLivingN - wT / 2,
       height: H,
       thickness: 0.01,
-      openings: [{ s0: -7.25, s1: -6.40, y0: 0, y1: 2.04 }],
+      openings: [{ s0: klZ0, s1: klZ1, y0: 0, y1: 2.04 }],
       material: mats.wallBlue,
       namePrefix: 'Laundry_BlueLinerE',
     }));
-    addDarkCasing(parts, { axis: 'z', fixedPos: HOUSE.spineX - wT / 2 + 0.01, s0: -7.25, s1: -6.40, height: 2.04, depth: 0.04, mat: mats.darkWood, name: 'LaundryKitchenDoorCasing' });
+    addDarkCasing(parts, { axis: 'z', fixedPos: HOUSE.spineX - wT / 2 + 0.01, s0: klZ0, s1: klZ1, height: 2.04, depth: 0.04, mat: mats.darkWood, name: 'LaundryKitchenDoorCasing' });
 
-    // Open white Kitchen->Laundry door hinged at South jamb (Z = -6.40), swung ~155 deg back beside the Magnet Fridge (kit_2 & aud_laundry_1!)
     const klDoorPivot = new THREE.Group();
     klDoorPivot.name = 'Door_KitchenLaundry_Pivot';
-    klDoorPivot.position.set(HOUSE.spineX + wT / 2, 0, -6.40);
-    klDoorPivot.rotation.y = -0.22; // rests cleanly parallel to the North side of the Magnet Fridge (kit_2 & aud_kitchen_1!)
+    klDoorPivot.position.set(HOUSE.spineX + wT / 2, 0, klZ1);
+    klDoorPivot.rotation.y = -0.22;
     const klDoor = makeMesh(new THREE.BoxGeometry(0.80, 2.02, 0.04), mats.doorWhite, 'Door_KitchenLaundry');
     klDoor.position.set(0.40, 1.01, 0);
     klDoorPivot.add(klDoor);
     parts.add(klDoorPivot);
+    doors.push({
+      id: 'Door_KitchenLaundry', label: 'Tvättstugedörr',
+      pivot: klDoorPivot, type: 'hinge',
+      closedVal: Math.PI / 2, openVal: -0.22, isOpen: true, center: [HOUSE.spineX, 1.0, (klZ0 + klZ1) / 2],
+    });
 
-    // Main Bathroom West Wall (X = +1.55, Z: -2.05 .. -0.06) with Bathroom Doorway (Z: -1.18 .. -0.36)
+    // Main Bathroom West Wall (X = +1.19 -> EXACT 111 cm clear hallway from spine face +0.02 to +1.13!)
+    const mbDoorZ0 = -0.78, mbDoorZ1 = 0.04, mbDoorMidZ = -0.37;
     parts.add(buildWallWithOpenings({
       axis: 'z',
       fixedPos: NORTH.xCorridorE,
@@ -1185,11 +1259,10 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       end: NORTH.zSeam,
       height: H,
       thickness: wT,
-      openings: [{ s0: -1.18, s1: -0.36, y0: 0, y1: 2.04 }],
+      openings: [{ s0: mbDoorZ0, s1: mbDoorZ1, y0: 0, y1: 2.04 }],
       material: mats.wallWhite,
       namePrefix: 'NorthPart_MainBathWest',
     }));
-    // Glossy white tile liner on inner West wall of Main Bathroom (normalized world-space horizontal UVs!)
     const mbTileW = buildWallWithOpenings({
       axis: 'z',
       fixedPos: NORTH.xCorridorE + wT / 2 + 0.006,
@@ -1197,7 +1270,7 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       end: NORTH.zSeam - 0.005,
       height: H,
       thickness: 0.01,
-      openings: [{ s0: -1.18, s1: -0.36, y0: 0, y1: 2.04 }],
+      openings: [{ s0: mbDoorZ0, s1: mbDoorZ1, y0: 0, y1: 2.04 }],
       material: mats.wallBathTile,
       namePrefix: 'MainBath_TileW',
     });
@@ -1205,34 +1278,35 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       if (!child.isMesh || !child.geometry?.parameters) return;
       const p = child.geometry.parameters;
       const uv = child.geometry.attributes.uv;
-      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (p.depth / 2.65), uv.getY(i) * (p.height / 2.42));
+      for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * (p.depth / 2.65), uv.getY(i) * (p.height / 2.40));
       uv.needsUpdate = true;
     });
     parts.add(mbTileW);
-    addDarkCasing(parts, { axis: 'z', fixedPos: NORTH.xCorridorE, s0: -1.18, s1: -0.36, mat: mats.darkWood, name: 'MainBathDoorFrame' });
-    // Warm oak threshold strip at Main Bathroom doorway (bath_1.jpg & bath_6.jpg!)
+    addDarkCasing(parts, { axis: 'z', fixedPos: NORTH.xCorridorE, s0: mbDoorZ0, s1: mbDoorZ1, mat: mats.darkWood, name: 'MainBathDoorFrame' });
     const mbThresh = makeMesh(new THREE.BoxGeometry(0.14, 0.012, 0.82), mats.oakWood, 'MainBath_OakThreshold');
-    mbThresh.position.set(NORTH.xCorridorE, 0.006, -0.77);
+    mbThresh.position.set(NORTH.xCorridorE, 0.006, mbDoorMidZ);
     mbThresh.castShadow = false;
     parts.add(mbThresh);
-    // White 3-panel door hinged on South jamb (Z = -0.36), opened slightly outward into Hallway so Bathroom interior stays 100% unobstructed!
     const mbDoorPivot = new THREE.Group();
     mbDoorPivot.name = 'Door_MainBath_Pivot';
-    mbDoorPivot.position.set(NORTH.xCorridorE - wT / 2, 0, -0.36);
-    mbDoorPivot.rotation.y = -1.48;
+    mbDoorPivot.position.set(NORTH.xCorridorE - wT / 2, 0, mbDoorZ1);
+    mbDoorPivot.rotation.y = -0.15;
     const bathDoor = makeMesh(new THREE.BoxGeometry(0.76, 2.02, 0.04), mats.doorWhite, 'Door_MainBath');
     bathDoor.position.set(-0.38, 1.01, 0);
     mbDoorPivot.add(bathDoor);
     parts.add(mbDoorPivot);
+    doors.push({
+      id: 'Door_MainBath', label: 'Badrumsdörr',
+      pivot: mbDoorPivot, type: 'hinge',
+      closedVal: -Math.PI / 2, openVal: -0.15, isOpen: true, center: [NORTH.xCorridorE, 1.0, mbDoorMidZ],
+    });
 
-    // Wall between Main Bathroom & Front Entry Foyer (Z = -2.05, X: +1.55 .. +4.35)
     const bathNWall = makeMesh(new THREE.BoxGeometry(HOUSE.xMax - NORTH.xCorridorE, H, wT), mats.wallWhite, 'NorthPart_BathFoyer');
     bathNWall.position.set((NORTH.xCorridorE + HOUSE.xMax) / 2, H / 2, NORTH.zBathN);
     parts.add(bathNWall);
 
-    // Wall between Front Entry Foyer / Corridor & Kitchen (Z = -3.95, X: +0.45 .. +4.35):
-    // X = +0.51..+1.11 holds the Built-In Hallway Wardrobe (opening South into Hallway!),
-    // immediately followed by the unobstructed Kitchen Entrance Doorway at X = +1.16..+2.06!
+    // Wall between Front Entry Foyer & Kitchen (Z = -4.15):
+    // Built-in Hallway Wardrobe (0.02..0.62) + Unobstructed Kitchen Entrance Doorway (0.69..1.59)!
     parts.add(buildWallWithOpenings({
       axis: 'x',
       fixedPos: NORTH.zFoyerN,
@@ -1241,20 +1315,19 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       height: H,
       thickness: wT,
       openings: [
-        { s0: 0.51, s1: 1.09, y0: 0, y1: 2.12 }, // Built-in Hallway Wardrobe alcove opening South into Hallway!
-        { s0: 1.16, s1: 2.06, y0: 0, y1: 2.06 }, // Unobstructed Kitchen Entrance Doorway!
+        { s0: 0.02, s1: 0.62, y0: 0, y1: 2.12 },
+        { s0: 0.69, s1: 1.59, y0: 0, y1: 2.06 },
       ],
       material: mats.wallWhite,
       namePrefix: 'NorthPart_FoyerKitchen',
     }));
-    addDarkCasing(parts, { axis: 'x', fixedPos: NORTH.zFoyerN, s0: 1.16, s1: 2.06, height: 2.06, mat: mats.darkWood, name: 'KitchenDoorFrame' });
+    addDarkCasing(parts, { axis: 'x', fixedPos: NORTH.zFoyerN, s0: 0.69, s1: 1.59, height: 2.06, mat: mats.darkWood, name: 'KitchenDoorFrame' });
 
-    // Wall between Living Room & Blue Laundry Room (Z = -5.85, X: -3.75 .. +0.45)
     const livLaunWall = makeMesh(new THREE.BoxGeometry(HOUSE.spineX - HOUSE.xMin, H, wT), mats.wallWhite, 'NorthPart_LivingLaundry');
     livLaunWall.position.set((HOUSE.xMin + HOUSE.spineX) / 2, H / 2, NORTH.zLivingN);
     parts.add(livLaunWall);
 
-    // Wall between Blue Laundry Room & Yellow Utility Corridor (Z = -8.00, X: -3.75 .. +0.45) with Connecting Doorway (X: -0.45 .. +0.35)!
+    const luDoorX0 = -0.94, luDoorX1 = -0.14;
     parts.add(buildWallWithOpenings({
       axis: 'x',
       fixedPos: NORTH.zKitN,
@@ -1262,14 +1335,12 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       end: HOUSE.spineX,
       height: H,
       thickness: wT,
-      openings: [{ s0: -0.45, s1: 0.35, y0: 0, y1: 2.04 }],
+      openings: [{ s0: luDoorX0, s1: luDoorX1, y0: 0, y1: 2.04 }],
       material: mats.wallBlue,
       namePrefix: 'NorthPart_LaundryUtility',
     }));
-    addDarkCasing(parts, { axis: 'x', fixedPos: NORTH.zKitN, s0: -0.45, s1: 0.35, mat: mats.darkWood, name: 'LaundryUtilDoorFrame' });
+    addDarkCasing(parts, { axis: 'x', fixedPos: NORTH.zKitN, s0: luDoorX0, s1: luDoorX1, mat: mats.darkWood, name: 'LaundryUtilDoorFrame' });
 
-    // Room-Specific Wall Surface Liners
-    // Main Bathroom white glossy wall tiles on North & South inner faces
     const mbTileN = makeMesh(new THREE.PlaneGeometry(HOUSE.xMax - NORTH.xCorridorE - 0.1, H), mats.wallBathTile, 'MainBath_TileN');
     mbTileN.position.set((NORTH.xCorridorE + HOUSE.xMax) / 2, H / 2, NORTH.zBathN + wT / 2 + 0.006);
     parts.add(mbTileN);
@@ -1278,7 +1349,6 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     mbTileS.position.set((NORTH.xCorridorE + HOUSE.xMax) / 2, H / 2, NORTH.zSeam - 0.006);
     parts.add(mbTileS);
 
-    // Living Room Dark Brown Vertical Wood Paneling Accent Walls (South TV wall & North China Cabinet wall!)
     const livPanelS = makeMesh(new THREE.PlaneGeometry(HOUSE.spineX - HOUSE.xMin - 0.1, H), mats.wallDarkPanel, 'Living_DarkPanel_South');
     livPanelS.rotation.y = Math.PI;
     livPanelS.position.set((HOUSE.xMin + HOUSE.spineX) / 2, H / 2, NORTH.zSeam - 0.008);
@@ -1287,16 +1357,15 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     livPanelN.position.set((HOUSE.xMin + HOUSE.spineX) / 2, H / 2, NORTH.zLivingN + wT / 2 + 0.008);
     parts.add(livPanelN);
 
-    // Blue Laundry Room South wall paint liner (full 4.20 m width!)
     const blueLinerS = makeMesh(new THREE.PlaneGeometry(HOUSE.spineX - HOUSE.xMin - 0.1, H), mats.wallBlue, 'Laundry_BlueLinerS');
     blueLinerS.rotation.y = Math.PI;
     blueLinerS.position.set((HOUSE.xMin + HOUSE.spineX) / 2, H / 2, NORTH.zLivingN - wT / 2 - 0.006);
     parts.add(blueLinerS);
 
-    // Yellow Utility Corridor South wall paint liner (North face of Laundry wall + North face of Sunroom brick wall! util_6 & util_7!)
-    const yelLinerS = makeMesh(new THREE.PlaneGeometry(3.26, H), mats.wallYellow, 'Utility_YellowLinerS');
+    const yelLinerLen = (luDoorX0 - HOUSE.xMin) - 0.06;
+    const yelLinerS = makeMesh(new THREE.PlaneGeometry(yelLinerLen, H), mats.wallYellow, 'Utility_YellowLinerS');
     yelLinerS.rotation.y = Math.PI;
-    yelLinerS.position.set(-2.12, H / 2, NORTH.zKitN - wT / 2 - 0.006);
+    yelLinerS.position.set((HOUSE.xMin + luDoorX0) / 2, H / 2, NORTH.zKitN - wT / 2 - 0.006);
     parts.add(yelLinerS);
     parts.add(buildWallWithOpenings({
       axis: 'x',
@@ -1305,17 +1374,16 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       end: HOUSE.xMin - 0.05,
       height: H,
       thickness: 0.01,
-      openings: [{ s0: -5.32, s1: -4.52, y0: 0, y1: 2.04 }],
+      openings: [{ s0: -6.24, s1: -5.44, y0: 0, y1: 2.04 }],
       material: mats.wallYellow,
       namePrefix: 'Utility_YellowLinerS_West',
     }));
-    addDarkCasing(parts, { axis: 'x', fixedPos: NORTH.zKitN - extT, s0: -5.32, s1: -4.52, height: 2.04, depth: 0.04, mat: mats.darkWood, name: 'Utility_SunroomDoorCasing' });
+    addDarkCasing(parts, { axis: 'x', fixedPos: NORTH.zKitN - extT, s0: -6.24, s1: -5.44, height: 2.04, depth: 0.04, mat: mats.darkWood, name: 'Utility_SunroomDoorCasing' });
 
-    // Open White Interior Door between Blue Laundry & Yellow Utility Corridor, hinged West jamb & swung North beside tall closet! (util_10 & util_12!)
     const luDoorPivot = new THREE.Group();
     luDoorPivot.name = 'Door_LaundryUtility_Pivot';
-    luDoorPivot.position.set(-0.45, 0, NORTH.zKitN - wT / 2);
-    luDoorPivot.rotation.y = Math.PI / 2 + 0.08; // rests cleanly parallel to East side of tall closet, keeping doorway unobstructed!
+    luDoorPivot.position.set(luDoorX0, 0, NORTH.zKitN - wT / 2);
+    luDoorPivot.rotation.y = Math.PI / 2 + 0.08;
     const luDoor = makeMesh(new THREE.BoxGeometry(0.76, 2.02, 0.04), mats.doorWhite, 'Door_LaundryUtility');
     luDoor.position.set(0.38, 1.01, 0);
     luDoorPivot.add(luDoor);
@@ -1323,6 +1391,11 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     luDoorHdl.position.set(0.68, 1.00, 0);
     luDoorPivot.add(luDoorHdl);
     parts.add(luDoorPivot);
+    doors.push({
+      id: 'Door_LaundryUtility', label: 'Dörr till Groventré',
+      pivot: luDoorPivot, type: 'hinge',
+      closedVal: 0, openVal: Math.PI / 2 + 0.08, isOpen: true, center: [(luDoorX0 + luDoorX1) / 2, 1.0, NORTH.zKitN],
+    });
 
     archGroup.add(parts);
   }
@@ -1341,25 +1414,23 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     mainNorthCeil.castShadow = false;
     ceilingGroup.add(mainNorthCeil);
 
-    // Utility corridor ceiling sits cleanly underneath the sloped corrugated Garage/Utility roof!
     const utilCeil = makeMesh(
-      new THREE.BoxGeometry(NORTH.xUtilE - NORTH.xUtilW + extT, 0.08, Math.abs(NORTH.zUtilN - NORTH.zKitN) - extT / 2),
+      new THREE.BoxGeometry(NORTH.xUtilE - NORTH.xUtilW + extT, 0.08, Math.abs(NORTH.zUtilN - (NORTH.zKitN - extT))),
       mats.ceilingWhite,
       'Utility_CeilingSlab'
     );
-    utilCeil.position.set((NORTH.xUtilW + NORTH.xUtilE) / 2, HOUSE.ceilH + 0.04, (NORTH.zUtilN + NORTH.zKitN) / 2 - extT / 4);
+    utilCeil.position.set((NORTH.xUtilW + NORTH.xUtilE) / 2, HOUSE.ceilH + 0.04, (NORTH.zUtilN + (NORTH.zKitN - extT)) / 2);
     utilCeil.castShadow = false;
     ceilingGroup.add(utilCeil);
 
-    // Sunroom Conservatory Translucent White Polycarbonate Roof + Coffered White Rafter/Purlin Grid + Double-Tube Infrared Heater (sun_01, sun_03, sun_04, aud_sunroom_2!)
     const sunRoof = new THREE.Group();
     sunRoof.name = 'Sunroom_Polycarbonate_Roof';
     const xSunE = HOUSE.xMin - extT;
-    const sunW = xSunE - NORTH.xSunW; // 4.89m
-    const sunD = NORTH.zSunS - NORTH.zKitN; // 3.15m
+    const sunW = xSunE - NORTH.xSunW; // 5.05m
+    const sunD = NORTH.zSunS - NORTH.zKitN; // 3.85m
     const midX = (NORTH.xSunW + xSunE) / 2;
     const midZ = (NORTH.zKitN + NORTH.zSunS) / 2;
-    const roofSlope = 0.0508; // slopes gently from Y=2.54 at North brick wall down to Y=2.38 at South glass
+    const roofSlope = 0.044;
     const roofMidY = 2.46;
 
     const polySheet = makeMesh(new THREE.BoxGeometry(sunW + 0.22, 0.024, sunD + 0.22), mats.polyRoof, 'Polycarbonate_Sheet');
@@ -1368,26 +1439,24 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     polySheet.castShadow = false;
     sunRoof.add(polySheet);
 
-    // 5 main structural North-South white timber rafters sloping cleanly under polycarbonate
-    [-8.72, -7.64, -6.55, -5.45, -4.35].forEach((rx, r) => {
+    for (let r = 0; r < 5; r++) {
+      const rx = NORTH.xSunW + 0.12 + (r / 4) * (sunW - 0.36);
       const rafter = makeMesh(new THREE.BoxGeometry(0.068, 0.13, sunD + 0.06), mats.trimWhite, `SunRoof_Rafter_${r}`);
       rafter.position.set(rx, roofMidY - 0.04, midZ);
       rafter.rotation.x = roofSlope;
       sunRoof.add(rafter);
-    });
+    }
 
-    // 2 East-West rows of slimmer white cross-purlin battens forming the coffered ceiling grid (sun_03, sun_04, aud_sunroom_2!)
-    [-6.96, -5.92].forEach((pz, pi) => {
+    [NORTH.zKitN + sunD * 0.33, NORTH.zKitN + sunD * 0.67].forEach((pz, pi) => {
       const py = roofMidY - (pz - midZ) * roofSlope - 0.015;
       const purlin = makeMesh(new THREE.BoxGeometry(sunW - 0.24, 0.065, 0.055), mats.trimWhite, `SunRoof_Purlin_${pi}`);
       purlin.position.set(midX - 0.12, py, pz);
       sunRoof.add(purlin);
     });
 
-    // Double-Tube Metallic Silver/Black Ceiling Infrared Patio Heater mounted along underside of center-west N-S rafter (sun_01, aud_sunroom_2!)
     const heaterGrp = new THREE.Group();
     heaterGrp.name = 'Sunroom_InfraredHeater';
-    heaterGrp.position.set(-6.55, 2.34, -7.12);
+    heaterGrp.position.set(midX - 0.20, 2.34, NORTH.zKitN + 0.90);
     heaterGrp.rotation.x = roofSlope;
     [-0.048, 0.048].forEach((hx, hi) => {
       const body = makeMesh(new THREE.BoxGeometry(0.072, 0.052, 0.86), mats.stainless, `SunHeater_Tube_${hi}`);
@@ -1407,8 +1476,25 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     ceilingGroup.add(sunRoof);
   }
 
+  // Helper: room-scoped proxies for exterior walls & ceiling fixtures so every North Wing room remaps cleanly!
+  const NEW_HOUSE = HOUSE;
+  const NEW_NORTH = NORTH;
+  const _ceilDelta = NEW_HOUSE.ceilH - OLD_HOUSE.ceilH;
+  function makeNorthProxy(tag) {
+    const w = { north: new THREE.Group(), east: new THREE.Group(), south: new THREE.Group(), west: new THREE.Group() };
+    w.north.name = `${tag}_ExtN`; wallsExterior.north.add(w.north);
+    w.east.name = `${tag}_ExtE`; wallsExterior.east.add(w.east);
+    w.west.name = `${tag}_ExtW`; wallsExterior.west.add(w.west);
+    const cg = new THREE.Group();
+    cg.name = `${tag}_CeilDecor`;
+    ceilingGroup.add(cg);
+    return { wallsExterior: w, ceilingGroup: cg };
+  }
+
   // ==================== 4. MAIN BATHROOM FURNISHINGS (Verified vs bath_1..6.jpg!) ====================
   {
+    const { wallsExterior, ceilingGroup } = makeNorthProxy('MainBath');
+    const HOUSE = OLD_HOUSE; const NORTH = OLD_NORTH; const H = OLD_HOUSE.ceilH; const extT = OLD_HOUSE.extT;
     const mb = new THREE.Group();
     mb.name = 'Room_MainBathroom';
     const zN = NORTH.zBathN + wT / 2; // -1.99 (inner North tiled wall face)
@@ -1617,11 +1703,16 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     vent.position.set(3.65, H - 0.012, -0.45);
     ceilingGroup.add(vent);
 
+    const oldBox = { x0: 1.61, x1: 4.35, z0: -1.99, z1: -0.06 };
+    const newBox = { x0: NEW_NORTH.xCorridorE + wT / 2, x1: NEW_HOUSE.xMax, z0: NEW_NORTH.zBathN + wT / 2, z1: NEW_NORTH.zSeam };
+    [mb, ceilingGroup].forEach((gr) => remapRoomGroup(gr, oldBox, newBox, { ceilHDelta: _ceilDelta }));
     furnGroup.add(mb);
   }
 
   // ==================== 5. FRONT ENTRY FOYER & NORTH HALLWAY (Verified vs aud_foyer & foyer_2..7!) ====================
   {
+    const { wallsExterior, ceilingGroup } = makeNorthProxy('Foyer');
+    const HOUSE = OLD_HOUSE; const NORTH = OLD_NORTH; const H = OLD_HOUSE.ceilH; const extT = OLD_HOUSE.extT;
     const foyer = new THREE.Group();
     foyer.name = 'Room_FrontEntry_Foyer';
     const seamMat = new THREE.MeshStandardMaterial({ color: 0xd0cec8, roughness: 0.7 });
@@ -2025,11 +2116,16 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       ceilingGroup.add(dome);
     });
 
+    const oldBox = { x0: 0.51, x1: 4.35, z0: -3.89, z1: -2.11 };
+    const newBox = { x0: NEW_HOUSE.spineX + wT / 2, x1: NEW_HOUSE.xMax, z0: NEW_NORTH.zFoyerN + wT / 2, z1: NEW_NORTH.zBathN - wT / 2 };
+    [foyer, ceilingGroup].forEach((gr) => remapRoomGroup(gr, oldBox, newBox, { ceilHDelta: _ceilDelta }));
     furnGroup.add(foyer);
   }
 
-  // ==================== 6. LIVING ROOM & FORMAL CHRISTMAS DINING (4.20 × 5.79 m! Verified vs liv_1..6 & aud_living_*.jpg) ====================
+  // ==================== 6. LIVING ROOM & FORMAL CHRISTMAS DINING (4.48 × 5.89 m!) ====================
   {
+    const { wallsExterior, ceilingGroup } = makeNorthProxy('Living');
+    const HOUSE = OLD_HOUSE; const NORTH = OLD_NORTH; const H = OLD_HOUSE.ceilH; const extT = OLD_HOUSE.extT;
     const liv = new THREE.Group();
     liv.name = 'Room_Living_And_ChristmasDining';
     const plaidGreenMat = new THREE.MeshStandardMaterial({ color: 0x5c8b68, roughness: 0.92 });
@@ -2250,13 +2346,15 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       }
       liv.add(ac);
     });
-    // Framed Village Landscape Painting on East wall behind SE armchair (liv_2.jpg left!)
+    // Framed Village Landscape Painting on East wall behind SE armchair (grouped so frame & canvas move locked together!)
+    const vilGrp = new THREE.Group();
+    vilGrp.name = 'Living_SE_VillageGroup';
     const vilFrame = makeMesh(new THREE.BoxGeometry(0.028, 0.62, 0.82), mats.darkWood, 'Living_SE_VillageFrame');
     vilFrame.position.set(HOUSE.spineX - wT / 2 - 0.018, 1.56, -0.82);
-    liv.add(vilFrame);
     const vilArt = makeMesh(new THREE.BoxGeometry(0.012, 0.54, 0.74), mats.livingVillageArt, 'Living_SE_VillageArt');
     vilArt.position.set(HOUSE.spineX - wT / 2 - 0.032, 1.56, -0.82);
-    liv.add(vilArt);
+    vilGrp.add(vilFrame, vilArt);
+    liv.add(vilGrp);
 
     // --- 6b. NORTH HALF: FORMAL RED-TABLECLOTH DINING, CRYSTAL CHANDELIER, 4-BAY OAK HUTCH, NE KIDS' CORNER & CHRISTMAS TREE! ---
     const dRug = makeMesh(new THREE.BoxGeometry(2.68, 0.008, 1.82), mats.greyRug, 'FormalDining_CharcoalRug');
@@ -2473,19 +2571,27 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     tree.add(starTop);
     liv.add(tree);
 
-    // Large Framed Painterly Nordic Lake & Meadow Landscape Painting mounted on straight East wall (X = +0.45)!
-    const lakeFrame = makeMesh(new THREE.BoxGeometry(0.03, 0.94, 1.38), mats.oakWood, 'Living_LakePaintingFrame');
-    lakeFrame.position.set(HOUSE.spineX - wT / 2 - 0.02, 1.44, -4.68);
-    liv.add(lakeFrame);
-    const lakeArt = makeMesh(new THREE.BoxGeometry(0.012, 0.84, 1.28), mats.livingLakeArt, 'Living_LakePaintingCanvas');
-    lakeArt.position.set(HOUSE.spineX - wT / 2 - 0.038, 1.44, -4.68);
-    liv.add(lakeArt);
+    const oldBox = { x0: -3.75, x1: 0.39, z0: -5.79, z1: -0.06 };
+    const newBox = { x0: NEW_HOUSE.xMin, x1: NEW_HOUSE.spineX - wT / 2, z0: NEW_NORTH.zLivingN + wT / 2, z1: NEW_NORTH.zSeam };
+    [liv, ceilingGroup].forEach((gr) => remapRoomGroup(gr, oldBox, newBox, { ceilHDelta: _ceilDelta }));
 
+    // Large Framed Painterly Nordic Lake & Meadow Landscape Painting placed directly on solid East Spine Wall
+    // North of the 1.26 m Foyer->Living doorway (solid span Z = -5.34..-3.57 -> centered at Z = -4.46, 19 cm clear margin on both sides!)
+    const lakeGrp = new THREE.Group();
+    lakeGrp.name = 'Living_LakePainting_Group';
+    const lakeFrame = makeMesh(new THREE.BoxGeometry(0.03, 0.94, 1.36), mats.oakWood, 'Living_LakePaintingFrame');
+    lakeFrame.position.set(NEW_HOUSE.spineX - wT / 2 - 0.02, 1.44, -4.46);
+    const lakeArt = makeMesh(new THREE.BoxGeometry(0.012, 0.84, 1.26), mats.livingLakeArt, 'Living_LakePaintingCanvas');
+    lakeArt.position.set(NEW_HOUSE.spineX - wT / 2 - 0.038, 1.44, -4.46);
+    lakeGrp.add(lakeFrame, lakeArt);
+    liv.add(lakeGrp);
     furnGroup.add(liv);
   }
 
-  // ==================== 7. MODERN WHITE SWEDISH KITCHEN (3.90 × 4.05 m! Verified vs kit_1..5 & aud_kitchen_1..2) ====================
+  // ==================== 7. MODERN WHITE SWEDISH KITCHEN (4.26 × 3.60 m!) ====================
   {
+    const { wallsExterior, ceilingGroup } = makeNorthProxy('Kitchen');
+    const HOUSE = OLD_HOUSE; const NORTH = OLD_NORTH; const H = OLD_HOUSE.ceilH; const extT = OLD_HOUSE.extT;
     const kit = new THREE.Group();
     kit.name = 'Room_ModernWhite_Kitchen';
     const xWFace = HOUSE.spineX + wT / 2; // +0.51 (inner face of West spine wall)
@@ -2632,12 +2738,17 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
 
     // --- 7b. NORTH FULL KITCHEN RUN (Z = -8.00, X: +0.52 .. +4.32, kit_1, kit_2, kit_4, kit_5!) ---
     // Glossy white subway-tile backsplash along entire North wall (attached to wallsExterior.north!)
+    // Group North-wall backsplash + hood + both upper cabinet runs into ONE continuous assembly so remapRoomGroup stretches cleanly with ZERO gap!
+    const kitNorthUpperAsm = new THREE.Group();
+    kitNorthUpperAsm.name = 'Kitchen_NorthWallUpperAssembly';
+    wallsExterior.north.add(kitNorthUpperAsm);
+
     const backN = makeMesh(new THREE.PlaneGeometry(3.82, 0.58), mats.wallBathTile, 'Kitchen_Backsplash_North');
     backN.position.set(2.43, 1.18, NORTH.zKitN + 0.012);
-    wallsExterior.north.add(backN);
+    kitNorthUpperAsm.add(backN);
     const backHood = makeMesh(new THREE.PlaneGeometry(0.84, 0.96), mats.wallBathTile, 'Kitchen_Backsplash_Hood');
     backHood.position.set(3.12, 1.92, NORTH.zKitN + 0.012);
-    wallsExterior.north.add(backHood);
+    kitNorthUpperAsm.add(backHood);
 
     // Base cabinets + recessed toe-kick + dark charcoal countertop
     const kBaseN = makeMesh(new THREE.BoxGeometry(3.80, 0.78, 0.60), mats.whiteCab, 'Kitchen_NorthBaseCabs');
@@ -2698,10 +2809,10 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     kit.add(cooktop);
     const hoodBase = makeMesh(new THREE.ConeGeometry(0.38, 0.24, 18), mats.whiteCab, 'Kitchen_ChimneyHoodBell');
     hoodBase.position.set(3.12, 1.64, NORTH.zKitN + 0.28);
-    wallsExterior.north.add(hoodBase);
+    kitNorthUpperAsm.add(hoodBase);
     const hoodFlue = makeMesh(new THREE.BoxGeometry(0.24, 0.72, 0.22), mats.whiteCab, 'Kitchen_ChimneyFlue');
     hoodFlue.position.set(3.12, 2.06, NORTH.zKitN + 0.20);
-    wallsExterior.north.add(hoodFlue);
+    kitNorthUpperAsm.add(hoodFlue);
 
     const micro = makeMesh(new THREE.BoxGeometry(0.48, 0.28, 0.34), mats.whiteCab, 'Kitchen_Microwave');
     micro.position.set(3.96, 1.04, NORTH.zKitN + 0.25);
@@ -2712,11 +2823,11 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
 
     // Signature 2-Tier Upper Shaker Cabinets with Illuminated 2x2-Pane Glass Transoms (5 bays West + 2 bays East of hood!)
     addUpperGlassCabinetRun({
-      parent: wallsExterior.north, xStart: 0.54, xEnd: 2.70, zCenter: NORTH.zKitN + 0.18,
+      parent: kitNorthUpperAsm, xStart: 0.54, xEnd: 2.70, zCenter: NORTH.zKitN + 0.18,
       facingSign: 1, depth: 0.36, bayCount: 5, prefix: 'Kitchen_UpN_West',
     });
     addUpperGlassCabinetRun({
-      parent: wallsExterior.north, xStart: 3.54, xEnd: 4.32, zCenter: NORTH.zKitN + 0.18,
+      parent: kitNorthUpperAsm, xStart: 3.54, xEnd: 4.32, zCenter: NORTH.zKitN + 0.18,
       facingSign: 1, depth: 0.36, bayCount: 2, prefix: 'Kitchen_UpN_East',
     });
 
@@ -2874,11 +2985,16 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       ceilingGroup.add(spot);
     });
 
+    const oldBox = { x0: 0.51, x1: 4.35, z0: -8.00, z1: -4.01 };
+    const newBox = { x0: NEW_HOUSE.spineX + wT / 2, x1: NEW_HOUSE.xMax, z0: NEW_NORTH.zKitN, z1: NEW_NORTH.zFoyerN - wT / 2 };
+    [kit, wallsExterior.north, ceilingGroup].forEach((gr) => remapRoomGroup(gr, oldBox, newBox, { ceilHDelta: _ceilDelta }));
     furnGroup.add(kit);
   }
 
-  // ==================== 8. BLUE LAUNDRY ROOM (4.20 × 2.15 m! Verified vs laun_1..16 & aud_laundry_1..2!) ====================
+  // ==================== 8. BLUE LAUNDRY ROOM (4.48 × 2.35 m!) ====================
   {
+    const { wallsExterior, ceilingGroup } = makeNorthProxy('Laundry');
+    const HOUSE = OLD_HOUSE; const NORTH = OLD_NORTH; const H = OLD_HOUSE.ceilH; const extT = OLD_HOUSE.extT;
     const laun = new THREE.Group();
     laun.name = 'Room_Blue_LaundryRoom';
     const zN = NORTH.zKitN + wT / 2;   // -7.94 (inner North wall face)
@@ -3468,11 +3584,16 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       ceilingGroup.add(lDome);
     });
 
+    const oldBox = { x0: -3.75, x1: 0.39, z0: -7.94, z1: -5.91 };
+    const newBox = { x0: NEW_HOUSE.xMin, x1: NEW_HOUSE.spineX - wT / 2, z0: NEW_NORTH.zKitN + wT / 2, z1: NEW_NORTH.zLivingN - wT / 2 };
+    [laun, ceilingGroup].forEach((gr) => remapRoomGroup(gr, oldBox, newBox, { ceilHDelta: _ceilDelta }));
     furnGroup.add(laun);
   }
 
-  // ==================== 9. YELLOW UTILITY STORAGE CORRIDOR (6.69 × 1.65 m! Verified vs aud_util_1 & util_2..15!) ====================
+  // ==================== 9. YELLOW UTILITY STORAGE CORRIDOR (6.80 × 1.80 m!) ====================
   {
+    const { wallsExterior, ceilingGroup } = makeNorthProxy('Utility');
+    const HOUSE = OLD_HOUSE; const NORTH = OLD_NORTH; const H = OLD_HOUSE.ceilH; const extT = OLD_HOUSE.extT;
     const util = new THREE.Group();
     util.name = 'Room_Yellow_UtilityCorridor';
     const zN = NORTH.zUtilN;            // -9.65 (inner face of North yellow wall)
@@ -3746,11 +3867,16 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     tagClutter(foldChairs);
     util.add(foldChairs);
 
+    const oldBox = { x0: -5.84, x1: 0.85, z0: -9.65, z1: -8.06 };
+    const newBox = { x0: NEW_NORTH.xUtilW, x1: NEW_NORTH.xUtilE, z0: NEW_NORTH.zUtilN, z1: NEW_NORTH.zKitN - wT / 2 };
+    [util, wallsExterior.north].forEach((gr) => remapRoomGroup(gr, oldBox, newBox, { ceilHDelta: _ceilDelta }));
     furnGroup.add(util);
   }
 
-  // ==================== 10. BRICK & GLASS SUNROOM CONSERVATORY (4.89 × 3.15 m! Verified vs sun_01..07, aud_sunroom_2, gar_10!) ====================
+  // ==================== 10. BRICK & GLASS SUNROOM CONSERVATORY (5.05 × 3.85 m!) ====================
   {
+    const { wallsExterior, ceilingGroup } = makeNorthProxy('Sunroom');
+    const HOUSE = OLD_HOUSE; const NORTH = OLD_NORTH; const H = OLD_HOUSE.ceilH; const extT = OLD_HOUSE.extT;
     const sun = new THREE.Group();
     sun.name = 'Room_Brick_SunroomConservatory';
     const xSunE = HOUSE.xMin - extT - 0.028; // -3.938 (flush inside yellow vertical siding!)
@@ -4295,6 +4421,9 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       sun.add(fc);
     });
 
+    const oldBox = { x0: -8.80, x1: -3.91, z0: -8.00, z1: -4.85 };
+    const newBox = { x0: NEW_NORTH.xSunW, x1: NEW_HOUSE.xMin - NEW_HOUSE.extT, z0: NEW_NORTH.zKitN, z1: NEW_NORTH.zSunS };
+    remapRoomGroup(sun, oldBox, newBox, { ceilHDelta: _ceilDelta });
     furnGroup.add(sun);
   }
 
@@ -4305,37 +4434,37 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
     lg.name = 'NorthWing_Lights';
 
     const bathL = new THREE.PointLight(0xf6f9ff, 2.2, 5.2, 1.5);
-    bathL.position.set(2.90, 2.18, -1.06);
+    bathL.position.set((NORTH.xCorridorE + HOUSE.xMax) / 2, 2.16, (NORTH.zBathN + NORTH.zSeam) / 2);
     lg.add(bathL);
     lights.mainBath = bathL;
 
     const foyerL = new THREE.PointLight(0xfff1d4, 2.2, 5.8, 1.5);
-    foyerL.position.set(2.55, 2.18, -3.00);
+    foyerL.position.set((HOUSE.spineX + HOUSE.xMax) / 2, 2.16, (NORTH.zFoyerN + NORTH.zBathN) / 2);
     lg.add(foyerL);
     lights.foyer = foyerL;
 
     const livL = new THREE.PointLight(0xffeec8, 3.2, 9.2, 1.3);
-    livL.position.set(-1.65, 2.10, -2.95);
+    livL.position.set((HOUSE.xMin + HOUSE.spineX) / 2, 2.08, (NORTH.zLivingN + NORTH.zSeam) / 2);
     lg.add(livL);
     lights.living = livL;
 
     const kitL = new THREE.PointLight(0xfff7e6, 3.0, 7.6, 1.4);
-    kitL.position.set(2.45, 2.16, -5.95);
+    kitL.position.set((HOUSE.spineX + HOUSE.xMax) / 2, 2.14, (NORTH.zKitN + NORTH.zFoyerN) / 2);
     lg.add(kitL);
     lights.kitchen = kitL;
 
     const launL = new THREE.PointLight(0xfff4e0, 2.2, 6.2, 1.4);
-    launL.position.set(-1.65, 2.18, -6.92);
+    launL.position.set((HOUSE.xMin + HOUSE.spineX) / 2, 2.16, (NORTH.zKitN + NORTH.zLivingN) / 2);
     lg.add(launL);
     lights.laundry = launL;
 
     const utilL = new THREE.PointLight(0xfff0cc, 2.2, 7.2, 1.45);
-    utilL.position.set(-2.20, 2.18, -8.82);
+    utilL.position.set((NORTH.xUtilW + NORTH.xUtilE) / 2, 2.16, (NORTH.zUtilN + NORTH.zKitN) / 2);
     lg.add(utilL);
     lights.utility = utilL;
 
     const sunL = new THREE.PointLight(0xeef5ff, 2.6, 8.6, 1.3);
-    sunL.position.set(-6.35, 2.12, -6.42);
+    sunL.position.set((NORTH.xSunW + (HOUSE.xMin - extT)) / 2, 2.12, (NORTH.zKitN + NORTH.zSunS) / 2);
     lg.add(sunL);
     lights.sunroom = sunL;
 
@@ -4351,6 +4480,7 @@ export function buildNorthWingScene({ includeLights = true } = {}) {
       wallsExterior,
       ceilingGroup,
       clutterItems,
+      doors,
     },
     lights,
   };

@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="sv">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Villa #45 Complete 3D House & Garden — In & Out</title>
+  <title>Villa #45 — 3D-modell av hus &amp; trädgård</title>
   <style>
     :root {
       --bg: #12171f;
@@ -218,6 +218,147 @@
       z-index: 8;
     }
     .bottom-hint strong { color: var(--text); }
+
+    .walk-btn {
+      width: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 7.5px 10px;
+      border-radius: 8.5px;
+      border: 1px solid rgba(52, 211, 153, 0.50);
+      background: rgba(16, 185, 129, 0.20);
+      color: #d1fae5;
+      font-size: 11.8px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.16s, border-color 0.16s, transform 0.1s;
+    }
+    .walk-btn:hover { background: rgba(16, 185, 129, 0.34); }
+    .walk-btn.active {
+      background: rgba(245, 158, 11, 0.28);
+      border-color: rgba(251, 191, 36, 0.65);
+      color: #fef3c7;
+    }
+    .tool-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+      margin-top: 5px;
+    }
+    .tool-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 6.5px 7px;
+      border-radius: 7.5px;
+      border: 1px solid rgba(56, 189, 248, 0.48);
+      background: rgba(14, 165, 233, 0.18);
+      color: #e0f2fe;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s, border-color 0.15s;
+    }
+    .tool-btn:hover { background: rgba(14, 165, 233, 0.32); }
+    .tool-btn.active {
+      background: rgba(56, 189, 248, 0.36);
+      border-color: #38bdf8;
+      color: #ffffff;
+    }
+    .tool-btn.measure {
+      border-color: rgba(251, 191, 36, 0.48);
+      background: rgba(245, 158, 11, 0.16);
+      color: #fef3c7;
+    }
+    .tool-btn.measure:hover { background: rgba(245, 158, 11, 0.30); }
+    .tool-btn.measure.active {
+      background: rgba(245, 158, 11, 0.38);
+      border-color: #fbbf24;
+      color: #ffffff;
+    }
+
+    #walk-reticle {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      width: 6px;
+      height: 6px;
+      margin: -3px 0 0 -3px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.82);
+      box-shadow: 0 0 0 1.5px rgba(15, 23, 42, 0.55);
+      pointer-events: none;
+      z-index: 15;
+      display: none;
+      transition: transform 0.12s ease, background 0.12s ease;
+    }
+    #walk-reticle.visible { display: block; }
+    #walk-reticle.door-hit {
+      transform: scale(1.65);
+      background: #fbbf24;
+    }
+
+    #door-prompt {
+      position: fixed;
+      left: 50%;
+      top: calc(50% + 22px);
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.86);
+      border: 1px solid rgba(251, 191, 36, 0.55);
+      color: #fef3c7;
+      border-radius: 9px;
+      padding: 6px 13px;
+      font-size: 12px;
+      font-weight: 600;
+      backdrop-filter: blur(10px);
+      z-index: 16;
+      display: none;
+      cursor: pointer;
+      white-space: nowrap;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
+    }
+    #door-prompt.visible { display: block; }
+
+    #walk-topbar {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      display: none;
+      align-items: center;
+      gap: 6px;
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      border-radius: 10px;
+      padding: 6px 9px;
+      backdrop-filter: blur(12px);
+      z-index: 16;
+      font-size: 11px;
+    }
+    #walk-topbar.visible { display: flex; }
+    .walk-chip {
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      border-radius: 7px;
+      padding: 4px 8px;
+      font-size: 10.8px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .walk-chip:hover { background: rgba(255, 255, 255, 0.16); }
+    .walk-chip.on {
+      border-color: rgba(52, 211, 153, 0.55);
+      background: rgba(16, 185, 129, 0.22);
+      color: #d1fae5;
+    }
+    .walk-chip.exit {
+      border-color: rgba(248, 113, 113, 0.55);
+      background: rgba(239, 68, 68, 0.22);
+      color: #fee2e2;
+    }
   </style>
   <script type="importmap">
     {
@@ -232,91 +373,107 @@
   <div id="canvas-wrap"></div>
   <div id="label-layer"></div>
 
-  <button id="show-hud-btn">Show Controls</button>
+  <button id="show-hud-btn">Visa kontroller</button>
 
   <aside class="hud" id="hud">
     <div class="hud-header">
       <div>
-        <div class="hud-title">Villa #45 — House & Garden</div>
-        <div class="hud-sub">Interactive 3D House &amp; Garden</div>
+        <div class="hud-title">Villa #45 — Hus &amp; Trädgård</div>
+        <div class="hud-sub">Interaktiv 3D-modell inne &amp; ute</div>
       </div>
-      <button class="icon-btn" id="hide-hud-btn" title="Hide panel">✕</button>
+      <button class="icon-btn" id="hide-hud-btn" title="Dölj panel">✕</button>
     </div>
 
     <div class="section">
-      <div class="section-title">View Mode (In & Out)</div>
+      <button class="walk-btn" id="btn-walk-mode">Gå runt (Förstaperson · V)</button>
+      <div class="tool-row">
+        <button class="tool-btn" id="btn-blueprint-mode" type="button">Planritning (B)</button>
+        <button class="tool-btn measure" id="btn-measure-mode" type="button">Mät (M)</button>
+      </div>
+    </div>
+
+    <div class="section">
+      <div class="section-title">Visningsläge</div>
       <div class="btn-row" id="cutaway-buttons">
-        <button class="btn active" data-cutaway="exterior">Exterior</button>
-        <button class="btn" data-cutaway="auto">Cutaway</button>
-        <button class="btn" data-cutaway="dollhouse">Open Top</button>
-        <button class="btn" data-cutaway="full">Interior</button>
+        <button class="btn active" data-cutaway="exterior">Exteriör</button>
+        <button class="btn" data-cutaway="auto">Genomskärning</button>
+        <button class="btn" data-cutaway="dollhouse">Öppen topp</button>
+        <button class="btn" data-cutaway="full">Interiör</button>
       </div>
     </div>
 
     <div class="section">
-      <div class="section-title">Floor Level</div>
+      <div class="section-title">Våningsplan</div>
       <div class="btn-row" id="floor-buttons">
-        <button class="btn active" data-floor="both">Both Floors</button>
-        <button class="btn" data-floor="main">Main Floor</button>
-        <button class="btn" data-floor="attic">Attic Loft</button>
+        <button class="btn active" data-floor="both">Båda plan</button>
+        <button class="btn" data-floor="main">Entréplan</button>
+        <button class="btn" data-floor="attic">Vindsplan</button>
       </div>
     </div>
 
     <div class="section">
-      <div class="section-title">Camera Views (24)</div>
+      <div class="section-title">Kameravyer (25)</div>
       <div class="preset-grid" id="preset-buttons"></div>
     </div>
 
     <div class="section">
-      <div class="section-title">Lighting Mood</div>
+      <div class="section-title">Ljusläge</div>
       <div class="btn-row" id="lighting-buttons">
-        <button class="btn active" data-light="daylight">Nordic Day</button>
-        <button class="btn" data-light="golden">Golden</button>
-        <button class="btn" data-light="evening">Evening</button>
+        <button class="btn active" data-light="daylight">Nordisk dag</button>
+        <button class="btn" data-light="golden">Gyllene</button>
+        <button class="btn" data-light="evening">Kväll</button>
         <button class="btn" data-light="studio">Studio</button>
       </div>
     </div>
 
     <div class="section">
-      <div class="section-title">Layers & Visibility</div>
+      <div class="section-title">Lager &amp; Synlighet</div>
       <div class="toggle-list">
-        <label class="toggle-item"><input type="checkbox" id="chk-garden" checked /> Garden</label>
-        <label class="toggle-item"><input type="checkbox" id="chk-neighborhood" checked /> Neighborhood</label>
-        <label class="toggle-item"><input type="checkbox" id="chk-grass" checked /> 3D Grass</label>
-        <label class="toggle-item"><input type="checkbox" id="chk-furn" checked /> Furniture</label>
-        <label class="toggle-item"><input type="checkbox" id="chk-clutter" checked /> Details</label>
-        <label class="toggle-item"><input type="checkbox" id="chk-labels" /> Labels</label>
-        <label class="toggle-item"><input type="checkbox" id="chk-fan" checked /> Fan</label>
+        <label class="toggle-item"><input type="checkbox" id="chk-garden" checked /> Trädgård</label>
+        <label class="toggle-item"><input type="checkbox" id="chk-neighborhood" checked /> Kvarteret</label>
+        <label class="toggle-item"><input type="checkbox" id="chk-grass" checked /> 3D-gräs</label>
+        <label class="toggle-item"><input type="checkbox" id="chk-furn" checked /> Möbler</label>
+        <label class="toggle-item"><input type="checkbox" id="chk-clutter" checked /> Detaljer</label>
+        <label class="toggle-item"><input type="checkbox" id="chk-labels" /> Etiketter</label>
+        <label class="toggle-item"><input type="checkbox" id="chk-fan" checked /> Fläkt</label>
       </div>
     </div>
 
     <div class="section">
-      <div class="section-title">Calibrated Dimensions</div>
+      <div class="section-title">Kalibrerade mått</div>
       <div class="specs-grid">
-        <div class="spec-box"><div class="spec-k">Property Lot</div><div class="spec-v">24.6 × 29.0 m (713 m²)</div></div>
-        <div class="spec-box"><div class="spec-k">Main House</div><div class="spec-v">8.42 × 15.67 m</div></div>
-        <div class="spec-box"><div class="spec-k">Garage Wing</div><div class="spec-v">7.01 × 3.55 m</div></div>
-        <div class="spec-box"><div class="spec-k">Indoor + Garage</div><div class="spec-v">~186 m² (14 rooms)</div></div>
+        <div class="spec-box"><div class="spec-k">Tomt</div><div class="spec-v">25,8 × 34,4 m (~870 m²)</div></div>
+        <div class="spec-box"><div class="spec-k">Huvudbyggnad</div><div class="spec-v">9,36 × 15,62 m (25 cm vägg)</div></div>
+        <div class="spec-box"><div class="spec-k">Uterum / Garage</div><div class="spec-v">5,05×3,85 / 6,80×3,47 m</div></div>
+        <div class="spec-box"><div class="spec-k">Boarea + Biarea</div><div class="spec-v">~145 m² + 55 m² (2,40 m H)</div></div>
       </div>
     </div>
 
     <div class="section">
-      <div class="section-title">Exported Full Property 3D Files</div>
+      <div class="section-title">Exporterade 3D-filer</div>
       <div class="download-row">
-        <a class="dl-link" href="./house_model.glb" download="house_model.glb">Full .GLB</a>
-        <a class="dl-link" href="./house_model.obj" download="house_model.obj">Full .OBJ</a>
+        <a class="dl-link" href="./house_model.glb" download="house_model.glb">Hela .GLB</a>
+        <a class="dl-link" href="./house_model.obj" download="house_model.obj">Hela .OBJ</a>
       </div>
     </div>
   </aside>
 
-  <div class="bottom-hint">
-    <strong>Drag</strong> orbit · <strong>Right-drag</strong> pan · <strong>Scroll</strong> zoom · <strong>L</strong> labels · <strong>C</strong> cutaway
+  <div id="walk-reticle"></div>
+  <button id="door-prompt" type="button"></button>
+  <div id="walk-topbar">
+    <span style="color:#6ee7b7;font-weight:700;">Gångläge</span>
+    <button class="walk-chip on" id="btn-auto-door" type="button">Auto-öppna: PÅ</button>
+    <button class="walk-chip exit" id="btn-exit-walk" type="button">Avsluta gång (V)</button>
+  </div>
+
+  <div class="bottom-hint" id="bottom-hint">
+    <strong>Dra</strong> rotera · <strong>Scrolla</strong> zooma · <strong>B</strong> planritning · <strong>M</strong> mät · <strong>V</strong> gå runt · <strong>Klicka dörr</strong> öppna
   </div>
 
   <script type="module">
     import * as THREE from 'three';
     import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-    import { buildHouseScene, HOUSE, ROOM, NORTH, EXTERIOR, GARDEN } from './src/houseBuilder.js';
+    import { buildHouseScene, HOUSE, ROOM, NORTH, EXTERIOR, GARDEN, getLotGroundY } from './src/houseBuilder.js';
     import {
       enhanceSceneMaterials,
       createSkyAndEnvironment,
@@ -325,19 +482,24 @@
       createExteriorEveningLights,
     } from './src/graphicsUpgrade.js';
     import { buildNeighborhoodScene } from './src/neighborhoodBuilder.js';
+    import { optimizeSceneHierarchy } from './src/perfOptimizer.js';
+    import { createWalkAndDoorController } from './src/walkController.js';
+    import { createBlueprintAndMeasureSystem } from './src/blueprintMode.js';
 
     const container = document.getElementById('canvas-wrap');
     const labelLayer = document.getElementById('label-layer');
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.5));
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.autoUpdate = false; // Re-render static shadows ONLY when lighting/visibility changes!
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.04;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     container.appendChild(renderer.domElement);
+    const invalidateShadows = () => { renderer.shadowMap.needsUpdate = true; };
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x9eaab8);
@@ -358,33 +520,58 @@
     // Upgrade PBR materials (anisotropy, procedural bump maps, car clearcoat & glass reflections!)
     enhanceSceneMaterials(root, renderer);
 
-    // Procedural Nordic Sky Dome + Dynamic PMREM IBL Environment Reflections
-    const skyEnv = createSkyAndEnvironment(scene, renderer);
-
-    // 3D Instanced Lawn Grass Blades with Wind Sway + Contact AO + Hedge Foliage Sprigs + Distant Spruce Groves
-    const grassField = createInstancedGrassField({ GARDEN, EXTERIOR, NORTH, HOUSE, count: 32000 });
-    scene.add(grassField.mesh);
-
-    const atmosphereGroup = createAtmosphereAndFoliagePolish({ GARDEN });
-    scene.add(atmosphereGroup);
-
-    // Real-Terrain Multi-Ring LOD Neighborhood (async load from anonymized src/terrainData.json)
-    let neighborhood = null;
+    // Locate short garden street mesh BEFORE static batching so Neighborhood toggle can hide it cleanly
     let shortStreetMesh = null;
     refs.gardenGroup.traverse((o) => {
       if (o.isMesh && o.material && o.material.name === 'Street_RoadSurface') shortStreetMesh = o;
     });
+
+    // Safely batch ~4,500 static house & garden meshes by material inside each interactive boundary (~4.7x fewer draw calls!)
+    const houseBatchStats = optimizeSceneHierarchy(root, {
+      boundaries: [
+        refs.atticGroup, refs.mainFloorGroup, refs.exteriorGroup,
+        refs.fullRoofGroup, refs.garageRoofGroup, refs.garageGroup,
+        refs.carportGroup, refs.porchGroup, refs.gardenGroup,
+        ...Object.values(refs.atticCutaway),
+        ...refs.exteriorWalls.north, ...refs.exteriorWalls.south,
+        ...refs.exteriorWalls.east, ...refs.exteriorWalls.west,
+        refs.exteriorWalls.sunroomGlass,
+        ...refs.mainCeilingGroups,
+        ...refs.furnGroups,
+        ...refs.clutterItems,
+      ],
+      skip: [
+        refs.fanBlades,
+        shortStreetMesh,
+        ...Object.values(refs.atticLamps || {}),
+        ...(refs.doors || []).map((d) => d.pivot).filter(Boolean),
+      ],
+    });
+
+    // Procedural Nordic Sky Dome + Dynamic PMREM IBL Environment Reflections
+    const skyEnv = createSkyAndEnvironment(scene, renderer);
+
+    // 3D Instanced Lawn Grass Blades with Wind Sway + Distance LOD + Hedge Foliage Sprigs (conforms to sloped lot!)
+    const grassField = createInstancedGrassField({ GARDEN, EXTERIOR, NORTH, HOUSE, getLotGroundY, count: 18000 });
+    scene.add(grassField.mesh);
+
+    const atmosphereGroup = createAtmosphereAndFoliagePolish({ GARDEN, getLotGroundY });
+    scene.add(atmosphereGroup);
+
+    // Real-Terrain Multi-Ring LOD Neighborhood (async load from anonymized src/terrainData.json)
+    let neighborhood = null;
     buildNeighborhoodScene({ GARDEN }).then((nb) => {
       neighborhood = nb;
       scene.add(nb.root);
       syncGardenVisibility();
       if (lightingMode === 'evening') nb.setEveningStrength(1.0);
       else if (lightingMode === 'golden') nb.setEveningStrength(0.28);
+      invalidateShadows();
     }).catch((err) => {
       console.warn('Neighborhood terrain unavailable, keeping placeholder horizon:', err);
     });
 
-    // Upgraded Outdoor Lighting Rig (4K Shadows + Cool Sky Counter-Fill + Practical Evening Lights!)
+    // Upgraded Outdoor Lighting Rig (Cached 2K Shadows + Cool Sky Counter-Fill + Practical Evening Lights!)
     const outdoorHemi = new THREE.HemisphereLight(0xdce8f6, 0x4b5e36, 0.72);
     scene.add(outdoorHemi);
 
@@ -392,7 +579,7 @@
     sunDir.position.set(16.0, 22.0, 12.0);
     sunDir.target.position.set(-1.0, 1.2, -2.0);
     sunDir.castShadow = true;
-    sunDir.shadow.mapSize.set(4096, 4096);
+    sunDir.shadow.mapSize.set(2048, 2048);
     sunDir.shadow.camera.near = 2;
     sunDir.shadow.camera.far = 68;
     sunDir.shadow.camera.left = -21;
@@ -440,54 +627,54 @@
       overlayLabels.push({ el, pos: new THREE.Vector3(x, y, z), floor });
     }
 
-    addDimLine(new THREE.Vector3(GARDEN.xWest, 0.2, GARDEN.zNorth - 0.6), new THREE.Vector3(GARDEN.xEast, 0.2, GARDEN.zNorth - 0.6), 'Lot Width: 24.60 m');
-    addDimLine(new THREE.Vector3(GARDEN.xWest - 0.6, 0.2, GARDEN.zNorth), new THREE.Vector3(GARDEN.xWest - 0.6, 0.2, GARDEN.zSouth), 'Lot Length: 29.00 m');
-    addDimLine(new THREE.Vector3(EXTERIOR.xHouseW, 0.3, EXTERIOR.zHouseS + 0.6), new THREE.Vector3(EXTERIOR.xHouseE, 0.3, EXTERIOR.zHouseS + 0.6), 'House: 8.42 m');
+    addDimLine(new THREE.Vector3(GARDEN.xWest, 0.2, GARDEN.zNorth - 0.6), new THREE.Vector3(GARDEN.xEast, 0.2, GARDEN.zNorth - 0.6), 'Tomtbredd: 25,80 m');
+    addDimLine(new THREE.Vector3(GARDEN.xWest - 0.6, 0.2, GARDEN.zNorth), new THREE.Vector3(GARDEN.xWest - 0.6, 0.2, GARDEN.zSouth), 'Tomtlängd: 34,40 m');
+    addDimLine(new THREE.Vector3(EXTERIOR.xHouseW, 0.3, EXTERIOR.zHouseS + 0.6), new THREE.Vector3(EXTERIOR.xHouseE, 0.3, EXTERIOR.zHouseS + 0.6), 'Huvudbyggnad: 9,36 m');
 
-    addTag(0.0, HOUSE.loftY + 1.6, 2.1, 'Attic Loft Bedroom', 'attic');
-    addTag(5.3, 2.5, -3.00, 'Front Porch #45', 'main');
-    addTag(-2.5, 2.2, -11.4, 'Garage (7.0×3.6 m)', 'main');
-    addTag(-7.4, 2.0, -9.6, 'Firewood Carport', 'main');
-    addTag(-10.55, 2.3, -14.7, 'Greenhouse (2.1×2.9 m)', 'main');
-    addTag(-6.35, 1.8, -6.4, 'Brick Sunroom', 'main');
-    addTag(-6.35, 0.8, -2.3, 'Stepped Deck', 'main');
-    addTag(3.85, 1.8, -11.05, 'IONIQ 6 (4.86 m)', 'main');
-    addTag(7.25, 1.8, -5.28, 'Citroën C3 (4.00 m)', 'main');
-    addTag(2.6, 1.5, 1.8, 'Dining & Puzzle', 'main');
-    addTag(-1.65, 1.5, -3.0, 'Living (4.2×5.8 m)', 'main');
-    addTag(2.55, 1.5, -5.95, 'Kitchen (3.9×4.1 m)', 'main');
-    addTag(-1.65, 1.5, -6.92, 'Laundry (4.2×2.15 m)', 'main');
-    addTag(-1.65, 1.5, 5.5, 'Master Bedroom', 'main');
-    addTag(-1.65, 1.5, 1.8, 'Teen Bedroom', 'main');
-    addTag(2.9, 1.5, 6.0, 'Bedroom 1', 'main');
+    addTag(-0.15, HOUSE.loftY + 1.6, 1.8, 'Vindsrum (2,86×4,65 m)', 'attic');
+    addTag(5.3, 2.5, -2.94, 'Farstukvist #45', 'main');
+    addTag(-2.85, 2.2, -11.72, 'Garage (6,80×3,47 m)', 'main');
+    addTag(-8.2, 2.0, -10.1, 'Vedskjul', 'main');
+    addTag(-10.55, 2.3, -14.7, 'Växthus (2,1×2,9 m)', 'main');
+    addTag(-7.35, 1.8, -5.88, 'Uterum (5,05×3,85 m)', 'main');
+    addTag(-7.35, 0.8, -1.65, 'Altan', 'main');
+    addTag(3.68, 1.8, -11.35, 'IONIQ 6 (4,86 m)', 'main');
+    addTag(7.28, 1.8, -5.28, 'Citroën C3 (4,00 m)', 'main');
+    addTag(2.15, 1.5, 2.1, 'Allrum', 'main');
+    addTag(-2.34, 1.5, -2.4, 'Vardagsrum (4,48×5,89 m)', 'main');
+    addTag(2.15, 1.5, -6.0, 'Kök (4,26×3,60 m)', 'main');
+    addTag(-2.34, 1.5, -6.64, 'Tvättstuga (4,48×2,35 m)', 'main');
+    addTag(-2.34, 1.5, 5.64, 'Stora sovrummet (4,48×3,34 m)', 'main');
+    addTag(-2.34, 1.5, 2.26, 'Sovrum 2 (4,48×3,18 m)', 'main');
+    addTag(2.81, 1.5, 5.75, 'Sovrum 1 (2,94×3,11 m)', 'main');
 
-    // ==================== 20 CAMERA PRESETS (EXTERIOR, GARDEN, GARAGE & INTERIOR) ====================
+    // ==================== 25 KAMERAVYER (EXTERIÖR, TRÄDGÅRD, GARAGE & INTERIÖR) ====================
     const PRESETS = [
-      { id: 'ext_villa',    label: '1. Exterior Villa', pos: [22.4, 10.6, -14.4], target: [-0.2, 1.5, -3.2],   fov: 44, floor: 'both',  cutaway: 'exterior' },
-      { id: 'west_garden',  label: '2. West Garden',    pos: [-19.4, 8.2, 8.6],   target: [-2.6, 1.4, -2.2],   fov: 46, floor: 'both',  cutaway: 'exterior' },
-      { id: 'cutaway_in',   label: '3. Inside Cutaway', pos: [-15.2, 13.4, -14.8],target: [-1.2, 1.0, -2.5],   fov: 46, floor: 'both',  cutaway: 'auto' },
-      { id: 'site_plan',    label: '4. Site Plan',      pos: [-1.8, 40.5, -2.2],  target: [-1.8, 0.0, -2.25],  fov: 46, floor: 'main',  cutaway: 'dollhouse' },
-      { id: 'porch_45',     label: '5. Porch #45',      pos: [11.6, 1.95, -2.55], target: [4.8, 1.55, -3.10],  fov: 50, floor: 'both',  cutaway: 'exterior' },
-      { id: 'garage_cars',  label: '6. Garage & Cars',  pos: [10.4, 2.6, -9.0],   target: [0.4, 1.5, -10.8],   fov: 56, floor: 'both',  cutaway: 'exterior' },
-      { id: 'garage_in',    label: '7. Garage Inside',  pos: [-3.95, 1.54, -11.42], target: [0.55, 1.08, -11.72], fov: 72, floor: 'both', cutaway: 'full' },
-      { id: 'greenhouse',   label: '8. Greenhouse',     pos: [-9.45, 1.72, -8.35], target: [-11.35, 0.96, -14.20], fov: 54, floor: 'both', cutaway: 'exterior' },
-      { id: 'attic_room',   label: '9. Attic Loft',     pos: [0.05, HOUSE.loftY + 1.38, 3.35], target: [-0.05, HOUSE.loftY + 0.88, 0.45], fov: 64, floor: 'attic', cutaway: 'full' },
-      { id: 'stairs_up',    label: '10. Up the Stairs', pos: [3.86, 1.44, 4.10],  target: [0.65, 2.74, 4.10], fov: 66, floor: 'both', cutaway: 'full' },
-      { id: 'dining_hall',  label: '11. Dining/Puzzle', pos: [1.48, 1.54, 3.28],  target: [3.35, 1.12, 1.15],  fov: 70, floor: 'both',  cutaway: 'full' },
-      { id: 'bedroom1_tv',  label: '12. Bedroom 1',     pos: [2.02, 1.46, 5.14],  target: [3.42, 1.12, 6.32],  fov: 72, floor: 'both',  cutaway: 'full' },
-      { id: 'master_bed',   label: '13. Master Bed',    pos: [0.16, 1.48, 5.10],  target: [-2.05, 0.98, 6.08], fov: 70, floor: 'both',  cutaway: 'full' },
-      { id: 'teen_bed',     label: '14. Teen Bed',      pos: [0.14, 1.48, 3.00],  target: [-2.55, 0.96, 1.78], fov: 70, floor: 'both',  cutaway: 'full' },
-      { id: 'main_bath',    label: '15. Main Bath',     pos: [1.72, 1.42, -0.82], target: [3.65, 1.02, -1.35], fov: 70, floor: 'both',  cutaway: 'full' },
-      { id: 'entry_foyer',  label: '16. Entry Foyer',   pos: [1.15, 1.44, -2.96], target: [4.10, 1.04, -3.02], fov: 70, floor: 'both',  cutaway: 'full' },
-      { id: 'living_tree',  label: '17. Living & Tree', pos: [0.18, 1.54, -2.25], target: [-2.05, 1.05, -4.55],fov: 70, floor: 'both',  cutaway: 'full' },
-      { id: 'kitchen',      label: '18. Kitchen',       pos: [1.60, 1.48, -3.72], target: [2.45, 1.08, -6.75], fov: 70, floor: 'both',  cutaway: 'full' },
-      { id: 'blue_laundry', label: '19. Blue Laundry',  pos: [0.68, 1.50, -6.84], target: [-2.65, 1.06, -6.92],fov: 70, floor: 'both',  cutaway: 'full' },
-      { id: 'yellow_util',  label: '20. Yellow Utility',pos: [-0.68, 1.46, -9.04], target: [-4.60, 1.06, -8.84],fov: 70, floor: 'both',  cutaway: 'full' },
-      { id: 'brick_sunroom',label: '21. Brick Sunroom', pos: [-4.68, 1.52, -5.22],target: [-7.05, 0.98, -6.68],fov: 72, floor: 'both',  cutaway: 'full' },
-      { id: 'nb_aerial',    label: '22. Neighborhood',  pos: [52.0, 44.0, 56.0],  target: [-4.0, 1.5, -14.0],  fov: 48, floor: 'both',  cutaway: 'exterior' },
-      { id: 'nb_street',    label: '23. Street View',   pos: [12.20, 2.25, -49.5], target: [12.5, 1.9, -10.0],  fov: 58, floor: 'both',  cutaway: 'exterior' },
-      { id: 'nb_roof_win',  label: '24. Roof Window',   pos: [-2.45, 4.45, 1.25], target: [-28.0, 2.6, 1.5],   fov: 58, floor: 'both',  cutaway: 'exterior' },
-      { id: 'nb_map',       label: '25. Area Map',      pos: [-26.0, 225.0, -19.5], target: [-26.0, 0.0, -20.0], fov: 54, floor: 'both', cutaway: 'exterior' },
+      { id: 'ext_villa',    label: '1. Exteriör Villa',   pos: [22.4, 10.6, -14.4], target: [-0.2, 1.5, -3.2],   fov: 44, floor: 'both',  cutaway: 'exterior' },
+      { id: 'west_garden',  label: '2. Västra trädgården',pos: [-19.4, 8.2, 8.6],   target: [-2.6, 1.4, -2.2],   fov: 46, floor: 'both',  cutaway: 'exterior' },
+      { id: 'cutaway_in',   label: '3. Genomskärning',    pos: [-15.2, 13.4, -14.8],target: [-1.2, 1.0, -2.5],   fov: 46, floor: 'both',  cutaway: 'auto' },
+      { id: 'site_plan',    label: '4. Planvy (Öppen)',   pos: [-1.8, 40.5, -2.2],  target: [-1.8, 0.0, -2.25],  fov: 46, floor: 'main',  cutaway: 'dollhouse' },
+      { id: 'porch_45',     label: '5. Farstukvist #45',  pos: [11.6, 1.95, -2.55], target: [4.8, 1.55, -2.94],  fov: 50, floor: 'both',  cutaway: 'exterior' },
+      { id: 'garage_cars',  label: '6. Garage & Bilar',   pos: [10.4, 2.6, -9.2],   target: [0.2, 1.5, -11.2],   fov: 56, floor: 'both',  cutaway: 'exterior' },
+      { id: 'garage_in',    label: '7. Garage inuti',     pos: [-4.25, 1.54, -11.72], target: [0.25, 1.08, -11.95], fov: 72, floor: 'both', cutaway: 'full' },
+      { id: 'greenhouse',   label: '8. Växthus',          pos: [-9.45, 1.72, -8.35], target: [-11.35, 0.96, -14.20], fov: 54, floor: 'both', cutaway: 'exterior' },
+      { id: 'attic_room',   label: '9. Vindsrum',         pos: [-0.10, HOUSE.loftY + 1.38, 2.85], target: [-0.18, HOUSE.loftY + 0.88, 0.05], fov: 64, floor: 'attic', cutaway: 'full' },
+      { id: 'stairs_up',    label: '10. Uppför trappan',  pos: [3.78, 1.44, 3.59],  target: [0.55, 2.72, 3.59], fov: 66, floor: 'both', cutaway: 'full' },
+      { id: 'dining_hall',  label: '11. Allrum',          pos: [1.10, 1.54, 2.85],  target: [3.25, 1.12, 1.55],  fov: 70, floor: 'both',  cutaway: 'full' },
+      { id: 'bedroom1_tv',  label: '12. Sovrum 1',        pos: [1.88, 1.46, 4.95],  target: [3.35, 1.12, 6.25],  fov: 72, floor: 'both',  cutaway: 'full' },
+      { id: 'master_bed',   label: '13. Stora sovrummet', pos: [-0.48, 1.48, 4.95], target: [-2.85, 0.98, 6.10], fov: 70, floor: 'both',  cutaway: 'full' },
+      { id: 'teen_bed',     label: '14. Sovrum 2',        pos: [-0.48, 1.48, 3.20], target: [-3.10, 0.96, 1.90], fov: 70, floor: 'both',  cutaway: 'full' },
+      { id: 'main_bath',    label: '15. Badrum',          pos: [1.62, 1.42, -0.58], target: [3.65, 1.02, -0.88], fov: 70, floor: 'both',  cutaway: 'full' },
+      { id: 'entry_foyer',  label: '16. Hall',            pos: [0.72, 1.44, -2.94], target: [4.05, 1.04, -2.94], fov: 70, floor: 'both',  cutaway: 'full' },
+      { id: 'living_tree',  label: '17. Vardagsrum',      pos: [-0.42, 1.54, -2.10], target: [-2.85, 1.05, -4.15],fov: 70, floor: 'both',  cutaway: 'full' },
+      { id: 'kitchen',      label: '18. Kök',             pos: [1.15, 1.48, -4.35], target: [2.45, 1.08, -6.75], fov: 70, floor: 'both',  cutaway: 'full' },
+      { id: 'blue_laundry', label: '19. Tvättstuga',      pos: [-0.35, 1.50, -6.58], target: [-3.25, 1.06, -6.62],fov: 70, floor: 'both',  cutaway: 'full' },
+      { id: 'yellow_util',  label: '20. Groventré',       pos: [-0.65, 1.46, -9.05], target: [-4.85, 1.06, -8.92],fov: 70, floor: 'both',  cutaway: 'full' },
+      { id: 'brick_sunroom',label: '21. Uterum',          pos: [-5.35, 1.52, -4.55],target: [-7.85, 0.98, -6.35],fov: 72, floor: 'both',  cutaway: 'full' },
+      { id: 'nb_aerial',    label: '22. Kvarteret',       pos: [52.0, 44.0, 56.0],  target: [-4.0, 1.5, -14.0],  fov: 48, floor: 'both',  cutaway: 'exterior' },
+      { id: 'nb_street',    label: '23. Gatuvy',          pos: [12.20, 2.25, -49.5], target: [12.5, 1.9, -10.0],  fov: 58, floor: 'both',  cutaway: 'exterior' },
+      { id: 'nb_roof_win',  label: '24. Takfönster',      pos: [-2.65, 4.30, 0.84], target: [-28.0, 2.5, 1.5],   fov: 58, floor: 'both',  cutaway: 'exterior' },
+      { id: 'nb_map',       label: '25. Områdeskarta',    pos: [-26.0, 225.0, -19.5], target: [-26.0, 0.0, -20.0], fov: 54, floor: 'both', cutaway: 'exterior' },
     ];
 
     let floorMode = 'both';
@@ -496,9 +683,28 @@
     let spinFan = true;
 
     let camAnim = null;
+    const WALK_TELEPORT_PRESETS = new Set([
+      'porch_45', 'garage_cars', 'garage_in', 'greenhouse', 'attic_room', 'stairs_up',
+      'dining_hall', 'bedroom1_tv', 'master_bed', 'teen_bed', 'main_bath', 'entry_foyer',
+      'living_tree', 'kitchen', 'blue_laundry', 'yellow_util', 'brick_sunroom', 'nb_street',
+    ]);
     function goToPreset(id, instant = false) {
       const p = PRESETS.find((x) => x.id === id);
       if (!p) return;
+
+      // If currently in Walk Mode, ground-level / room presets teleport the player smoothly into that room!
+      if (walkCtrl && walkCtrl.active) {
+        if (WALK_TELEPORT_PRESETS.has(id)) {
+          const yF = id === 'attic_room' ? HOUSE.loftY : (id === 'garage_in' ? -0.10 : (id === 'nb_street' && neighborhood ? neighborhood.sampleY(p.pos[0], p.pos[2]) : (id === 'porch_45' || id === 'garage_cars' || id === 'greenhouse' ? GARDEN.groundY : 0.0)));
+          walkCtrl.teleportTo(p.pos[0], yF, p.pos[2], p.target[0], p.target[1], p.target[2]);
+          document.querySelectorAll('#preset-buttons .btn').forEach((b) => {
+            b.classList.toggle('active', b.dataset.preset === id);
+          });
+          return;
+        }
+        walkCtrl.exitWalkMode();
+      }
+
       setFloorMode(p.floor);
       setCutawayMode(p.cutaway);
 
@@ -537,6 +743,7 @@
       refs.carportGroup.visible = mode === 'both' || mode === 'main';
       refs.porchGroup.visible = mode === 'both' || mode === 'main';
       updateCutawayVisibility();
+      invalidateShadows();
     }
 
     function setCutawayMode(mode) {
@@ -545,7 +752,12 @@
       document.querySelectorAll('#cutaway-buttons .btn').forEach((b) => {
         b.classList.toggle('active', b.dataset.cutaway === mode);
       });
+      if (lights.attic && lights.attic.skyDir) {
+        lights.attic.skyDir.castShadow = mode !== 'exterior';
+      }
       updateCutawayVisibility();
+      syncExteriorPerformanceLOD(true);
+      invalidateShadows();
     }
 
     function setListVis(list, vis) {
@@ -612,9 +824,11 @@
         p.x > NORTH.xSunW + 0.05 && p.x < HOUSE.xMax - 0.05 &&
         p.z > EXTERIOR.zGarN + 0.05 && p.z < HOUSE.zMax - 0.05 &&
         p.y > 0.05 && p.y < HOUSE.ceilH + 0.1;
+      const atticOffX = EXTERIOR.ridgeX;
+      const atticOffZ = HOUSE.stairZ1 - ROOM.length;
       const insideAttic =
-        p.x > -ROOM.halfW + 0.05 && p.x < ROOM.halfW - 0.05 &&
-        p.z > 0.05 && p.z < ROOM.length - 0.05 &&
+        p.x > atticOffX - ROOM.halfW + 0.05 && p.x < atticOffX + ROOM.halfW - 0.05 &&
+        p.z > atticOffZ + 0.05 && p.z < atticOffZ + ROOM.length - 0.05 &&
         p.y > HOUSE.loftY + 0.05 && p.y < HOUSE.loftY + ROOM.ridgeH + 0.05;
 
       if (insideMain || insideAttic) {
@@ -737,6 +951,8 @@
         Object.values(m).forEach((l) => { l.intensity = 2.7; });
         renderer.toneMappingExposure = 1.12;
       }
+      syncExteriorPerformanceLOD(true);
+      invalidateShadows();
     }
 
     // ==================== BUILD UI CONTROLS ====================
@@ -763,6 +979,41 @@
     const chkGarden = document.getElementById('chk-garden');
     const chkNeighborhood = document.getElementById('chk-neighborhood');
     const chkGrass = document.getElementById('chk-grass');
+    const chkFurn = document.getElementById('chk-furn');
+    const chkClutter = document.getElementById('chk-clutter');
+    const allIndoorLights = [
+      ...Object.values(lights.main || {}),
+      ...Object.values(lights.attic || {}),
+    ].filter((l) => l && l.isLight);
+    let lastFarExterior = null;
+    let lastIndoorLightsCulled = null;
+
+    // Automatically cull unseen indoor furniture/clutter & 20 indoor PointLights when viewing from far outside in Exterior mode!
+    function syncExteriorPerformanceLOD(force = false) {
+      const dist = Math.hypot(camera.position.x, camera.position.y - 1.5, camera.position.z + 2.0);
+      const isExt = cutawayMode === 'exterior';
+      const farExt = isExt && dist > 28;
+      // In Daylight/Studio exterior views beyond 22 m (or any mode beyond 28 m), indoor PointLights are invisible behind walls
+      const cullLights = isExt && (dist > 28 || (dist > 20 && lightingMode !== 'evening' && lightingMode !== 'golden'));
+
+      if (force || farExt !== lastFarExterior) {
+        lastFarExterior = farExt;
+        const showFurn = chkFurn.checked && !farExt;
+        const showClut = chkClutter.checked && !farExt;
+        refs.furnGroups.forEach((g) => { g.visible = showFurn; });
+        refs.clutterItems.forEach((item) => { item.visible = showClut; });
+      }
+      if (force || cullLights !== lastIndoorLightsCulled) {
+        lastIndoorLightsCulled = cullLights;
+        for (let i = 0; i < allIndoorLights.length; i++) {
+          allIndoorLights[i].visible = !cullLights;
+        }
+      }
+      if (grassField.mesh.visible) {
+        grassField.setDistanceLOD(dist, cutawayMode === 'full');
+      }
+    }
+
     function syncGardenVisibility() {
       const gOn = chkGarden.checked;
       const nbOn = gOn && chkNeighborhood.checked && !!neighborhood;
@@ -774,16 +1025,14 @@
         atmosphereGroup.userData.placeholderHorizon.visible = !nbOn;
       }
       if (shortStreetMesh) shortStreetMesh.visible = !nbOn;
+      syncExteriorPerformanceLOD(true);
+      invalidateShadows();
     }
     chkGarden.addEventListener('change', syncGardenVisibility);
     chkNeighborhood.addEventListener('change', syncGardenVisibility);
     chkGrass.addEventListener('change', syncGardenVisibility);
-    document.getElementById('chk-furn').addEventListener('change', (e) => {
-      refs.furnGroups.forEach((g) => { g.visible = e.target.checked; });
-    });
-    document.getElementById('chk-clutter').addEventListener('change', (e) => {
-      refs.clutterItems.forEach((item) => { item.visible = e.target.checked; });
-    });
+    chkFurn.addEventListener('change', () => { syncExteriorPerformanceLOD(true); invalidateShadows(); });
+    chkClutter.addEventListener('change', () => { syncExteriorPerformanceLOD(true); invalidateShadows(); });
     document.getElementById('chk-labels').addEventListener('change', (e) => {
       dimGroup.visible = e.target.checked;
       if (!e.target.checked) overlayLabels.forEach((l) => { l.el.style.display = 'none'; });
@@ -794,6 +1043,133 @@
 
     const hud = document.getElementById('hud');
     const showHudBtn = document.getElementById('show-hud-btn');
+    const walkModeBtn = document.getElementById('btn-walk-mode');
+    const blueprintModeBtn = document.getElementById('btn-blueprint-mode');
+    const measureModeBtn = document.getElementById('btn-measure-mode');
+    const walkReticle = document.getElementById('walk-reticle');
+    const doorPromptEl = document.getElementById('door-prompt');
+    const walkTopbar = document.getElementById('walk-topbar');
+    const btnAutoDoor = document.getElementById('btn-auto-door');
+    const btnExitWalk = document.getElementById('btn-exit-walk');
+    const bottomHint = document.getElementById('bottom-hint');
+    const ORBIT_HINT_HTML = '<strong>Dra</strong> rotera · <strong>Scrolla</strong> zooma · <strong>B</strong> planritning · <strong>M</strong> mät · <strong>V</strong> gå runt · <strong>Klicka dörr</strong> öppna';
+    const WALK_HINT_HTML = '<strong>WASD</strong> gå · <strong>Shift</strong> spring · <strong>Klicka/Dra</strong> se dig om · <strong>E</strong> dörr · <strong>F</strong> auto-öppna · <strong>V</strong> avsluta';
+
+    let blueprintSys = null;
+    let currentPromptDoor = null;
+    let toastTimer = null;
+    const walkCtrl = createWalkAndDoorController({
+      camera,
+      domElement: renderer.domElement,
+      controls,
+      doors: refs.doors || [],
+      HOUSE,
+      NORTH,
+      EXTERIOR,
+      ROOM,
+      GARDEN,
+      getLotGroundY,
+      getTerrainY: (x, z) => (neighborhood ? neighborhood.sampleY(x, z) : getLotGroundY(x, z)),
+      isInputBlocked: () => !!(blueprintSys && (blueprintSys.blueprintActive || blueprintSys.measureActive)),
+      onWalkModeChange: (isWalk) => {
+        walkModeBtn.classList.toggle('active', isWalk);
+        walkModeBtn.textContent = isWalk ? 'Avsluta gångläge (V)' : 'Gå runt (Förstaperson · V)';
+        walkReticle.classList.toggle('visible', isWalk);
+        walkTopbar.classList.toggle('visible', isWalk);
+        bottomHint.innerHTML = isWalk ? WALK_HINT_HTML : ORBIT_HINT_HTML;
+        if (isWalk) {
+          camAnim = null;
+          setFloorMode('both');
+          setCutawayMode('exterior');
+          hud.classList.add('collapsed');
+          showHudBtn.classList.add('visible');
+        } else {
+          doorPromptEl.classList.remove('visible');
+          walkReticle.classList.remove('door-hit');
+        }
+        syncExteriorPerformanceLOD(true);
+        invalidateShadows();
+      },
+      onAtticInteriorChange: (inAttic) => {
+        if (!walkCtrl.active) return;
+        // Seamlessly swap exterior tile roof <-> interior Attic vaulted ceiling & skylight when climbing stairs!
+        refs.fullRoofGroup.visible = !inAttic;
+        refs.atticCutaway.roofWest.visible = inAttic;
+        refs.atticCutaway.roofEast.visible = inAttic;
+        if (lights.attic && lights.attic.skyDir) {
+          lights.attic.skyDir.castShadow = inAttic;
+        }
+        invalidateShadows();
+      },
+      onDoorMoved: () => {
+        invalidateShadows();
+      },
+      onPromptChange: (door, meta = {}) => {
+        currentPromptDoor = door;
+        if (meta.autoOpen !== undefined) {
+          btnAutoDoor.textContent = meta.autoOpen ? 'Auto-öppna: PÅ' : 'Auto-öppna: AV';
+          btnAutoDoor.classList.toggle('on', meta.autoOpen);
+        }
+        if (meta.toast) {
+          clearTimeout(toastTimer);
+          doorPromptEl.textContent = meta.toast;
+          doorPromptEl.classList.add('visible');
+          toastTimer = setTimeout(() => {
+            if (!currentPromptDoor) doorPromptEl.classList.remove('visible');
+          }, 1400);
+          return;
+        }
+        if (door && walkCtrl.active) {
+          doorPromptEl.textContent = `[E] ${door.isOpen ? 'Stäng' : 'Öppna'} ${door.label}`;
+          doorPromptEl.classList.add('visible');
+          walkReticle.classList.add('door-hit');
+        } else {
+          doorPromptEl.classList.remove('visible');
+          walkReticle.classList.remove('door-hit');
+        }
+      },
+    });
+
+    walkModeBtn.addEventListener('click', () => {
+      if (blueprintSys && blueprintSys.blueprintActive) blueprintSys.setBlueprintMode(false);
+      if (walkCtrl.active) walkCtrl.exitWalkMode();
+      else walkCtrl.enterWalkMode();
+    });
+
+    blueprintSys = createBlueprintAndMeasureSystem({
+      scene,
+      camera,
+      renderer,
+      controls,
+      houseRoot: root,
+      labelLayer,
+      HOUSE,
+      NORTH,
+      EXTERIOR,
+      ROOM,
+      GARDEN,
+      onBlueprintToggle: (isBp) => {
+        blueprintModeBtn.classList.toggle('active', isBp);
+        blueprintModeBtn.textContent = isBp ? 'Avsluta planritning (B)' : 'Planritning (B)';
+        if (isBp && walkCtrl.active) walkCtrl.exitWalkMode();
+      },
+      onMeasureToggle: (isMeas) => {
+        measureModeBtn.classList.toggle('active', isMeas);
+        measureModeBtn.textContent = isMeas ? 'Mäter (M)' : 'Mät (M)';
+        if (isMeas && walkCtrl.active) walkCtrl.exitWalkMode();
+      },
+      onJumpToRoom: (presetId) => {
+        goToPreset(presetId, false);
+      },
+    });
+    blueprintModeBtn.addEventListener('click', () => blueprintSys.setBlueprintMode(!blueprintSys.blueprintActive));
+    measureModeBtn.addEventListener('click', () => blueprintSys.setMeasureMode(!blueprintSys.measureActive));
+    btnExitWalk.addEventListener('click', () => walkCtrl.exitWalkMode());
+    btnAutoDoor.addEventListener('click', () => walkCtrl.setAutoOpen(!walkCtrl.autoOpen));
+    doorPromptEl.addEventListener('click', () => {
+      if (currentPromptDoor) walkCtrl.toggleDoor(currentPromptDoor);
+    });
+
     document.getElementById('hide-hud-btn').addEventListener('click', () => {
       hud.classList.add('collapsed');
       showHudBtn.classList.add('visible');
@@ -835,36 +1211,91 @@
         hud.classList.toggle('collapsed', !v);
         showHudBtn.classList.toggle('visible', !v);
       },
+      getStats: () => {
+        let activePointLights = 0;
+        scene.traverse((o) => { if (o.isPointLight && o.visible && o.intensity > 0) activePointLights++; });
+        return {
+          calls: renderer.info.render.calls,
+          triangles: renderer.info.render.triangles,
+          geometries: renderer.info.memory.geometries,
+          textures: renderer.info.memory.textures,
+          grassCount: grassField.mesh.visible ? grassField.mesh.count : 0,
+          activePointLights,
+          shadowAutoUpdate: renderer.shadowMap.autoUpdate,
+          houseBatch: houseBatchStats,
+          neighborhoodBatch: neighborhood ? neighborhood.stats : null,
+          fps: Math.round(measuredFps),
+        };
+      },
+      enterWalkMode: (spawn) => walkCtrl.enterWalkMode(spawn),
+      exitWalkMode: () => walkCtrl.exitWalkMode(),
+      teleportWalk: (...args) => walkCtrl.teleportTo(...args),
+      toggleDoor: (id, force) => walkCtrl.toggleDoor(walkCtrl.findDoorById(id), force),
+      doors: () => walkCtrl.doors.map((d) => ({ id: d.id, label: d.label, isOpen: d.isOpen })),
+      setBlueprintMode: (on, tab) => blueprintSys.setBlueprintMode(on, tab),
+      setBlueprintTab: (tab) => blueprintSys.setBlueprintTab(tab),
+      setBlueprintDims: (on) => blueprintSys.setDetailedDims(on),
+      setBlueprintPaper: (on) => blueprintSys.setPaperTheme(on),
+      setMeasureMode: (on) => blueprintSys.setMeasureMode(on),
+      addBlueprintMeasure: (ax, az, bx, bz, tab) => blueprintSys.addBlueprintMeasure(ax, az, bx, bz, tab),
+      add3DMeasure: (a, b) => blueprintSys.add3DMeasure(a, b),
+      clearMeasures: () => blueprintSys.clearAllMeasures(),
+      getBlueprintState: () => blueprintSys.getState(),
       presets: PRESETS.map((p) => p.id),
     };
 
     // Open on the hero Exterior Villa #45 & Garden view!
     goToPreset('ext_villa', true);
     setLightingMode('daylight');
+    syncExteriorPerformanceLOD(true);
+    invalidateShadows();
 
     const projVec = new THREE.Vector3();
+    const lastCutCamPos = new THREE.Vector3(1e9, 1e9, 1e9);
     let prevTime = performance.now();
+    let fpsFrames = 0;
+    let fpsAccum = 0;
+    let measuredFps = 60;
+
     function animate(now) {
       requestAnimationFrame(animate);
       const dt = Math.min((now - prevTime) / 1000, 0.1);
       prevTime = now;
-
-      if (camAnim) {
-        camAnim.t = Math.min(1, camAnim.t + dt * 2.4);
-        const ease = 1 - Math.pow(1 - camAnim.t, 3);
-        camera.position.lerpVectors(camAnim.fromPos, camAnim.toPos, ease);
-        controls.target.lerpVectors(camAnim.fromTarget, camAnim.toTarget, ease);
-        if (camAnim.t >= 1) camAnim = null;
+      fpsFrames++;
+      fpsAccum += dt;
+      if (fpsAccum >= 0.5) {
+        measuredFps = fpsFrames / fpsAccum;
+        fpsFrames = 0;
+        fpsAccum = 0;
       }
 
-      controls.update();
-      updateCutawayVisibility();
+      if (walkCtrl.active) {
+        walkCtrl.update(dt);
+      } else {
+        if (camAnim) {
+          camAnim.t = Math.min(1, camAnim.t + dt * 2.4);
+          const ease = 1 - Math.pow(1 - camAnim.t, 3);
+          camera.position.lerpVectors(camAnim.fromPos, camAnim.toPos, ease);
+          controls.target.lerpVectors(camAnim.fromTarget, camAnim.toTarget, ease);
+          if (camAnim.t >= 1) camAnim = null;
+        }
+        controls.update();
+        walkCtrl.update(dt); // Keep door swing animations smooth in Orbit mode too!
+      }
 
-      if (spinFan && refs.fanBlades) {
+      // Only run auto-cutaway checks when in auto mode & camera actually moved
+      if (cutawayMode === 'auto' && camera.position.distanceToSquared(lastCutCamPos) > 0.0004) {
+        lastCutCamPos.copy(camera.position);
+        updateCutawayVisibility();
+        invalidateShadows();
+      }
+      syncExteriorPerformanceLOD(false);
+
+      if (spinFan && refs.fanBlades && refs.atticGroup.visible && !lastFarExterior) {
         refs.fanBlades.rotation.z -= dt * 7.5;
       }
       skyEnv.update(dt);
-      if (grassField.mesh.visible) grassField.update(dt);
+      if (grassField.mesh.visible && grassField.mesh.count > 0) grassField.update(dt);
 
       if (dimGroup.visible) {
         const w = window.innerWidth;
@@ -888,6 +1319,8 @@
           }
         }
       }
+
+      if (blueprintSys) blueprintSys.update3DOverlay();
 
       renderer.render(scene, camera);
     }

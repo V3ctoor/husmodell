@@ -22,12 +22,12 @@ import tifffile
 import laspy
 from PIL import Image, ImageDraw
 
-# Villa #45 exact local coordinates (from src/gardenBuilder.js & src/exteriorRoofAndGarageBuilder.js)
-LOT = {'x0': -14.40, 'x1': 10.20, 'z0': -16.80, 'z1': 12.20}
-HOUSE_BOX = (-3.91, -8.16, 4.51, 7.51)
-GARAGE_BOX = (-6.00, -13.20, 1.01, -9.65)
-SUNROOM_BOX = (-8.80, -8.00, -3.91, -4.85)
-CARPORT_BOX = (-8.80, -11.30, -6.00, -8.00)
+# Villa #45 exact LiDAR + photogrammetry + tape-measure calibrated local coordinates
+LOT = {'x0': -15.60, 'x1': 10.20, 'z0': -17.20, 'z1': 17.20}
+HOUSE_BOX = (-4.83, -8.06, 4.53, 7.56)
+GARAGE_BOX = (-6.50, -13.70, 0.80, -9.86)
+SUNROOM_BOX = (-9.88, -8.06, -4.83, -3.96)
+CARPORT_BOX = (-9.88, -12.10, -6.50, -8.06)
 
 # Calibrated alignment fitting Villa #45's modeled main/garage/sunroom roofs to the LiDAR cloud (<0.25 m)
 CALIBRATED_HEADING_DEG = 19.50
@@ -55,14 +55,62 @@ def sample_dtm_local(dtm, tx, ty, sx, sy, e0, n0, rad, gx, gz, z_ref):
     return val - z_ref
 
 
+def _smooth01(a, b, v):
+    t = np.clip((v - a) / (b - a), 0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
+
+
+def get_lot_ground_y(gx, gz):
+    """Exact vectorized mirror of getLotGroundY(x, z) in src/gardenBuilder.js (datum Y=0 = Main Floor ~53.32 m ASL)."""
+    t_street_n = _smooth01(-13.0, -3.0, gz)
+    t_street_s = _smooth01(-4.0, 8.5, gz)
+    y_street = -0.59 + 0.05 * t_street_n + 0.15 * t_street_s
+
+    y_pad_n = -0.12 - 0.11 * _smooth01(-4.2, -6.5, gx) - 0.03 * _smooth01(-8.5, -11.5, gx)
+    y_drive_n = np.where(
+        gx <= 0.80,
+        y_pad_n,
+        -0.12 + (y_street - (-0.12)) * np.clip((gx - 0.80) / (LOT['x1'] - 0.80), 0.0, 1.0),
+    )
+
+    in_porch_z = (gz >= -4.34) & (gz <= -1.54)
+    x_slope_start = np.where(in_porch_z, 6.25, 4.53)
+    y_slope_base = np.where(in_porch_z, -0.34, -0.35)
+    y_south_zone = np.where(
+        gx <= x_slope_start,
+        -0.35,
+        y_slope_base + (y_street - y_slope_base) * np.clip((gx - x_slope_start) / np.maximum(0.1, LOT['x1'] - x_slope_start), 0.0, 1.0),
+    )
+
+    w_s_east = _smooth01(-8.2, -3.8, gz)
+    w_s_mid = _smooth01(-8.2, -7.2, gz)
+    w_n_west = _smooth01(-7.8, -11.5, gz)
+
+    y_lot = np.where(
+        gx >= LOT['x1'],
+        y_street,
+        np.where(
+            gx > 4.53,
+            y_drive_n * (1.0 - w_s_east) + y_south_zone * w_s_east,
+            np.where(
+                gx > 0.80,
+                y_drive_n * (1.0 - w_s_mid) + y_south_zone * w_s_mid,
+                -0.35 * (1.0 - w_n_west) + y_pad_n * w_n_west,
+            ),
+        ),
+    )
+    return y_lot
+
+
 def blend_lot_flat(gx, gz, rel_h):
-    """Keep Villa #45's exact 24.6 x 29.0 m lot smoothly level at Y = 0 and blend over 10 m outside."""
+    """Match Villa #45's real DTM-sloped lot inside LOT and blend seamlessly to raw 1 m DTM outside."""
     dx = np.maximum(0.0, np.maximum(LOT['x0'] - gx, gx - LOT['x1']))
     dz = np.maximum(0.0, np.maximum(LOT['z0'] - gz, gz - LOT['z1']))
     dist = np.hypot(dx, dz)
-    t = np.clip(dist / 10.5, 0.0, 1.0)
+    t = np.clip(dist / 8.0, 0.0, 1.0)
     w = t * t * (3.0 - 2.0 * t)
-    return rel_h * w
+    lot_y = get_lot_ground_y(gx, gz)
+    return lot_y * (1.0 - w) + rel_h * w
 
 
 def refine_house_offset(lx_raw, lz_raw, ag_raw):
@@ -243,11 +291,9 @@ def main():
     e0 = e0_init + shift_x * math.cos(rad) - shift_z * math.sin(rad)
     n0 = n0_init - shift_x * math.sin(rad) - shift_z * math.cos(rad)
 
-    hx_pts = np.linspace(-3.5, 4.0, 8)
-    hz_pts = np.linspace(-8.0, 7.0, 12)
-    HX, HZ = np.meshgrid(hx_pts, hz_pts)
-    z_ref = float(np.median(sample_dtm_local(dtm, tx, ty, sx, sy, e0, n0, rad, HX, HZ, 0.0)))
-    print('Calibrated Villa #45 ground baseline Y=0 cleanly.')
+    # Unified datum: Y = 0.00 m is Main House interior floor (~0.07 m above East Porch base DTM = ~0.35 m above West/South lawn!)
+    z_ref = float(sample_dtm_local(dtm, tx, ty, sx, sy, e0, n0, rad, np.array([4.5]), np.array([-3.0]), 0.0)[0]) + 0.07
+    print('Calibrated Villa #45 Main Floor datum Y=0 cleanly (+0.35 m above West/South lawn, matching sloped driveway & street).')
 
     lx = lx_raw - shift_x
     lz = lz_raw - shift_z

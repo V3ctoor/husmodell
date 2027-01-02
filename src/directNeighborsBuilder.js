@@ -538,6 +538,19 @@ export function buildDirectNeighbors({ sampleY, sharedMats, eveningWinMats, tier
   grp.name = 'Neighborhood_DirectNeighbors_Detailed';
   const warmLampMats = [];
 
+  // Share just 2 window materials across all 7 direct neighbors so static batching merges all windows cleanly!
+  const winMatLit = sharedMats.neighborWin.clone();
+  const winMatDim = sharedMats.neighborWin.clone();
+  eveningWinMats.push(winMatLit, winMatDim);
+  let winToggle = 0;
+  const makeWinMat = () => ((winToggle++ % 2 === 0) ? winMatLit : winMatDim);
+
+  const sharedPorchLampMat = new THREE.MeshStandardMaterial({ color: 0xfff0c8, emissive: 0xffc864, emissiveIntensity: 0.25, roughness: 0.3 });
+  const sharedStarLampMat = new THREE.MeshStandardMaterial({ color: 0xffe17d, emissive: 0xffc864, emissiveIntensity: 0.85, roughness: 0.3 });
+  warmLampMats.push({ mat: sharedPorchLampMat, base: 0.25 }, { mat: sharedStarLampMat, base: 0.85 });
+  const makePorchLampMat = (hex = 0xfff0c8, baseEm = 0.25) => (baseEm > 0.5 ? sharedStarLampMat : sharedPorchLampMat);
+  const protectedMaterials = [winMatLit, winMatDim, sharedPorchLampMat, sharedStarLampMat];
+
   // Register footprint helper so Tier-2 buildings & LiDAR trees stay 100% clear
   const addFP = (cx, cz, w, d, rot = 0) => {
     tier1Footprints.push({ cx, cz, hx: w / 2, hz: d / 2, ca: Math.cos(rot), sa: Math.sin(rot) });
@@ -589,16 +602,7 @@ export function buildDirectNeighbors({ sampleY, sharedMats, eveningWinMats, tier
     galvMetal: new THREE.MeshStandardMaterial({ color: 0xa4acb4, roughness: 0.35, metalness: 0.72 }),
   };
 
-  const makeWinMat = () => {
-    const m = sharedMats.neighborWin.clone();
-    eveningWinMats.push(m);
-    return m;
-  };
-  const makePorchLampMat = (hex = 0xfff0c8, baseEm = 0.25) => {
-    const m = new THREE.MeshStandardMaterial({ color: hex, emissive: 0xffc864, emissiveIntensity: baseEm, roughness: 0.3 });
-    warmLampMats.push({ mat: m, base: baseEm });
-    return m;
-  };
+  // Note: makeWinMat & makePorchLampMat use shared materials declared above for optimal draw-call batching.
 
   // =========================================================================
   // 1. IMMEDIATE NORTH NEIGHBOR (#03 + #09): Pale-Yellow Terracotta L-House
@@ -881,7 +885,7 @@ export function buildDirectNeighbors({ sampleY, sharedMats, eveningWinMats, tier
     grp.add(buildTrampoline(-31.2, -11.4, 2.0, sampleY));
     // Tall green Thuja perimeter hedges along West (X=-36.5) & North (Z=-18.5) boundaries (from LiDAR!)
     grp.add(buildTerrainHedge(-36.5, -18.5, -36.5, 16.8, { height: 1.85, baseW: 0.84, topW: 0.56, mat: mats.hedgeThuja, sampleY, name: 'WestNeighbor_WestHedge' }));
-    grp.add(buildTerrainHedge(-36.5, -18.5, -14.8, -18.5, { height: 1.85, baseW: 0.84, topW: 0.56, mat: mats.hedgeThuja, sampleY, name: 'WestNeighbor_NorthHedge' }));
+    grp.add(buildTerrainHedge(-36.5, -18.5, -15.6, -18.5, { height: 1.85, baseW: 0.84, topW: 0.56, mat: mats.hedgeThuja, sampleY, name: 'WestNeighbor_NorthHedge' }));
   }
 
   // =========================================================================
@@ -1488,25 +1492,33 @@ export function buildDirectNeighbors({ sampleY, sharedMats, eveningWinMats, tier
     // NW neighbor #07 West perimeter green hedge separating #07 from #12 (from LiDAR X = -40.2!)
     grp.add(buildTerrainHedge(-40.2, -56.5, -40.2, -18.5, { height: 1.75, baseW: 0.80, topW: 0.56, mat: mats.hedgeThuja, sampleY, name: 'NW07_WestHedge' }));
 
-    // Villa #45 SE hedge corner: grey utility cabinet (kabelskåp) & anonymized white street-sign blades (IMG_0372 frame 16!)
-    const ux = 10.1;
-    const uz = 14.2;
+    // Villa #45 SE hedge corner: anonymized white street-sign blades right beside SE_Corner_UtilityBox (IMG_0372 frame 16!)
+    const ux = 6.60;
+    const uz = 17.64;
     const uy = sampleY(ux, uz);
-    const cab = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.82, 0.58), mats.paleStonePad);
-    cab.position.set(ux - 0.55, uy + 0.41, uz + 0.25);
-    cab.castShadow = true;
     const signPole = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.04, 3.4, 8), mats.galvMetal);
-    signPole.position.set(ux + 0.12, uy + 1.7, uz - 0.15);
+    signPole.position.set(ux, uy + 1.7, uz);
     const blade1 = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.14, 0.03), mats.whiteTrim);
-    blade1.position.set(ux + 0.42, uy + 3.15, uz - 0.15);
+    blade1.position.set(ux + 0.30, uy + 3.15, uz);
     const blade2 = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.14, 0.68), mats.whiteTrim);
-    blade2.position.set(ux + 0.12, uy + 2.96, uz - 0.45);
-    grp.add(cab, signPole, blade1, blade2);
+    blade2.position.set(ux, uy + 2.96, uz - 0.30);
+    grp.add(signPole, blade1, blade2);
   }
+
+  // Disable castShadow on direct-neighbor meshes far outside Villa #45's +-21 m sun shadow frustum
+  grp.updateMatrixWorld(true);
+  const tmpPos = new THREE.Vector3();
+  grp.traverse((o) => {
+    if (o.isMesh && o.castShadow) {
+      o.getWorldPosition(tmpPos);
+      if (Math.abs(tmpPos.x) > 26 || Math.abs(tmpPos.z) > 26) o.castShadow = false;
+    }
+  });
 
   return {
     group: grp,
     count: 7,
+    protectedMaterials,
     setEveningStrength(s) {
       warmLampMats.forEach(({ mat, base }) => {
         mat.emissiveIntensity = base + s * 1.85;

@@ -12,24 +12,32 @@ import {
   createCeilingPanelTexture,
 } from './textures.js';
 import { ROOM } from './roomBuilder.js';
+import { remapRoomGroup } from './roomRemapper.js';
 
-// Main Floor Architectural Constants (meters, photogrammetry-calibrated 8.42 m exterior house width!)
-// Attic Bedroom sits directly above at Y = LOFT_Y (2.68 m), X in [-1.40, +1.40], Z in [0.00, 4.65]
+// Main Floor Architectural Constants (meters, locked to user tape-measure ground truths + PyCOLMAP SfM + Lantmäteriet LiDAR!)
+// Outer walls: 25 cm thick; Main House exterior: 9.36 m W (-4.83..+4.53) x 15.62 m L (-8.06..+7.56), ceiling 2.40 m!
 export const HOUSE = {
-  xMin: -3.75,   // West exterior wall (gives true 4.20 m wide Living, Laundry, Teen & Master rooms!)
-  xMax: 4.35,    // East exterior wall (8.10 m interior / 8.42 m exterior main house width!)
-  zMin: 0.10,    // South-Wing / North-Wing interior seam (gives Teen/Dining 3.55 m & Living Room 5.85 m!)
-  zMax: 7.35,    // South exterior wall (Master Bedroom, Powder Room & Bedroom 1)
-  spineX: 0.45,  // Central N-S spine separating West 4.20 m wing from East 3.90 m wing
-  b1WestX: 1.45, // Wall separating South hallway & Powder Room from Bedroom 1
-  divZ: 3.65,    // Wall separating Teen Bedroom (North) from Master Bedroom (South)
-  stairZ0: 3.55, // North edge of staircase (matches Attic SE notch!)
-  stairZ1: 4.65, // South edge of staircase (matches Attic South gable & Bedroom 1 North wall!)
-  bathZ0: 5.75,  // Powder Room North door wall
-  ceilH: 2.42,   // Main floor interior ceiling height
-  loftY: 2.68,   // Attic Loft floor elevation (0.26m floor-ceiling joist slab)
-  wallT: 0.12,   // Interior partition wall thickness
-  extT: 0.16,    // Exterior wall thickness
+  xMin: -4.58,   // West interior wall face (outer -4.83 -> 4.48 m West Wing width!)
+  xMax: 4.28,    // East interior wall face (outer +4.53 -> 8.86 m interior / 9.36 m exterior width!)
+  zMin: 0.67,    // South-Wing / North-Wing interior seam (12 cm interior divider wall at Z = +0.61)
+  zMax: 7.31,    // South interior wall face (outer +7.56 -> 15.12 m interior / 15.62 m exterior length!)
+  spineX: -0.04, // Central N-S spine (West face -0.10 -> 4.48 m West Wing; East face +0.02 -> 4.26 m East Wing!)
+  b1WestX: 1.285,// Wall separating exact 120.5 cm South Hallway & 118 cm tiled WC from 2.935 m Bedroom 1!
+  divZ: 3.91,    // Wall separating Teen Bedroom (3.18 m) from Master Bedroom (3.34 m)
+  stairZ0: 3.04, // North edge of staircase (matches Attic SE notch at Z_world = +3.04!)
+  stairZ1: 4.14, // South edge of staircase (matches Attic South gable & Bedroom 1 North wall!)
+  bathZ0: 5.57,  // Powder Room North door wall (1.68 m deep x 1.18 m clear tiled width!)
+  ceilH: 2.40,   // User-measured exact ceiling height (32-34 cm above standard 206-208 cm door frame!)
+  loftY: 2.64,   // Attic Loft floor elevation (0.24 m standard timber joist slab)
+  wallT: 0.12,   // Interior partition wall thickness (12 cm)
+  extT: 0.25,    // User-measured exact exterior wall thickness (25 cm!)
+};
+
+const OLD_HOUSE = {
+  xMin: -3.75, xMax: 4.35, zMin: 0.10, zMax: 7.35,
+  spineX: 0.45, b1WestX: 1.45, divZ: 3.65,
+  stairZ0: 3.55, stairZ1: 4.65, bathZ0: 5.75,
+  ceilH: 2.42, loftY: 2.68, wallT: 0.12, extT: 0.16,
 };
 
 function makeMesh(geo, mat, name = '') {
@@ -140,6 +148,7 @@ function createSwedishDoor({
   });
 
   g.add(pivot);
+  g.userData.doorPivot = pivot;
   return g;
 }
 
@@ -332,25 +341,30 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
   root.add(furnGroup);
 
   const clutterItems = [];
+  const doors = [];
   function tagClutter(o) {
     o.userData.isClutter = true;
     clutterItems.push(o);
     return o;
   }
 
+  const H = HOUSE.ceilH;
+  const wT = HOUSE.wallT;
+  const extT = HOUSE.extT;
+
   // ==================== 1. FLOORS (PER-ROOM MATERIALS!) ====================
   {
     const floors = new THREE.Group();
     floors.name = 'MainFloor_Slabs';
-    const fT = 0.14;
+    const fT = 0.38;
 
-    // Base structural slab beneath entire house
+    // Base structural slab beneath entire South Wing extending cleanly into -0.35 m lawn foundation grade
     const subSlab = makeMesh(
-      new THREE.BoxGeometry(HOUSE.xMax - HOUSE.xMin + 0.32, fT, HOUSE.zMax - HOUSE.zMin + 0.32),
+      new THREE.BoxGeometry(HOUSE.xMax - HOUSE.xMin + extT * 2, fT, HOUSE.zMax - (HOUSE.zMin - wT) + extT),
       mats.darkWoodTrim,
       'Structural_SubFloor'
     );
-    subSlab.position.set((HOUSE.xMin + HOUSE.xMax) / 2, -fT / 2 - 0.005, (HOUSE.zMin + HOUSE.zMax) / 2);
+    subSlab.position.set((HOUSE.xMin + HOUSE.xMax) / 2, -fT / 2 - 0.005, ((HOUSE.zMin - wT) + (HOUSE.zMax + extT)) / 2);
     subSlab.castShadow = false;
     floors.add(subSlab);
 
@@ -411,33 +425,29 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
   }
 
   // ==================== 2. WALLS, DOORS & EXTERIOR WINDOWS ====================
-  const H = HOUSE.ceilH;
-  const wT = HOUSE.wallT;
-  const extT = HOUSE.extT;
-
   const wallsExterior = { north: null, south: null, west: null, east: null };
 
-  // 2a. West Exterior Wall (X = -2.75) with Teen Bedroom Window & Master Bedroom Window
+  // 2a. West Exterior Wall (X = -4.58) with Teen Bedroom Window & Master Bedroom Window
   {
     const g = new THREE.Group();
     g.name = 'MainWall_West_Exterior';
     g.add(buildWallWithOpenings({
       axis: 'z',
       fixedPos: HOUSE.xMin - extT / 2,
-      start: HOUSE.zMin - extT,
+      start: HOUSE.zMin - wT,
       end: HOUSE.zMax + extT,
       height: H,
       thickness: extT,
       openings: [
-        { s0: 1.10, s1: 2.45, y0: 0.82, y1: 2.06 }, // Teen Bedroom Window
-        { s0: 4.65, s1: 6.00, y0: 0.82, y1: 2.06 }, // Master Bedroom Window
+        { s0: 1.52, s1: 2.87, y0: 0.82, y1: 2.06 }, // Teen Bedroom Window (proportional u=0.480)
+        { s0: 4.78, s1: 6.13, y0: 0.82, y1: 2.06 }, // Master Bedroom Window (proportional u=0.445)
       ],
       material: mats.wallWhite,
       namePrefix: 'ExtWall_West',
     }));
     // Teen Bedroom window (dark-walnut sill, chrome rod, sheer dark-grey valance + radiator! teen_2, teen_5, teen_6!)
     const teenWin = createWindowAssembly({
-      x: HOUSE.xMin, z: 1.775, rotY: Math.PI / 2, width: 1.35, height: 1.24, sillY: 0.82,
+      x: HOUSE.xMin, z: 2.195, rotY: Math.PI / 2, width: 1.35, height: 1.24, sillY: 0.82,
       curtainMat: mats.curtainGreySheer, viewMat: mats.viewWest,
       hasValance: true, hasRadiator: true, mats, name: 'Window_TeenBedroom',
     });
@@ -446,12 +456,12 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
     const tRod = teenWin.getObjectByName('Curtain_Rod');
     if (tRod) tRod.material = mats.chrome;
     g.add(teenWin);
-    const tCrW = makeMesh(new THREE.BoxGeometry(0.024, 0.035, 3.52), mats.trimWhite, 'Teen_Crown_W');
-    tCrW.position.set(HOUSE.xMin + 0.015, H - 0.018, 1.88);
+    const tCrW = makeMesh(new THREE.BoxGeometry(0.024, 0.035, (HOUSE.divZ - wT / 2) - HOUSE.zMin), mats.trimWhite, 'Teen_Crown_W');
+    tCrW.position.set(HOUSE.xMin + 0.015, H - 0.018, (HOUSE.zMin + HOUSE.divZ - wT / 2) / 2);
     g.add(tCrW);
     // Master Bedroom window (dark-walnut sill, chrome rod, sheer white curtains + radiator! mb_7, mb_8, mb_14!)
     const mbWin = createWindowAssembly({
-      x: HOUSE.xMin, z: 5.325, rotY: Math.PI / 2, width: 1.35, height: 1.24, sillY: 0.82,
+      x: HOUSE.xMin, z: 5.455, rotY: Math.PI / 2, width: 1.35, height: 1.24, sillY: 0.82,
       curtainMat: mats.curtainWhiteSheer, viewMat: mats.viewWest,
       hasRadiator: true, mats, name: 'Window_MasterBedroom',
     });
@@ -468,39 +478,39 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
       end: HOUSE.zMax - 0.01,
       height: 1.04,
       thickness: 0.01,
-      openings: [{ s0: 4.65, s1: 6.00, y0: 0.82, y1: 1.04 }],
+      openings: [{ s0: 4.78, s1: 6.13, y0: 0.82, y1: 1.04 }],
       material: mats.wallCream,
       namePrefix: 'Master_CreamBand_W',
     });
     g.add(creamW);
-    const mbCrW = makeMesh(new THREE.BoxGeometry(0.024, 0.035, 3.62), mats.trimWhite, 'Master_Crown_W');
-    mbCrW.position.set(HOUSE.xMin + 0.015, H - 0.018, 5.52);
+    const mbCrW = makeMesh(new THREE.BoxGeometry(0.024, 0.035, HOUSE.zMax - (HOUSE.divZ + wT / 2)), mats.trimWhite, 'Master_Crown_W');
+    mbCrW.position.set(HOUSE.xMin + 0.015, H - 0.018, (HOUSE.divZ + wT / 2 + HOUSE.zMax) / 2);
     g.add(mbCrW);
     wallsExterior.west = g;
     archGroup.add(g);
   }
 
-  // 2b. East Exterior Wall (X = +4.35) with Dining Hall Window & Bedroom 1 Window
+  // 2b. East Exterior Wall (X = +4.28) with Dining Hall Window & Bedroom 1 Window
   {
     const g = new THREE.Group();
     g.name = 'MainWall_East_Exterior';
     g.add(buildWallWithOpenings({
       axis: 'z',
       fixedPos: HOUSE.xMax + extT / 2,
-      start: HOUSE.zMin - extT,
+      start: HOUSE.zMin - wT,
       end: HOUSE.zMax + extT,
       height: H,
       thickness: extT,
       openings: [
-        { s0: 1.44, s1: 2.68, y0: 0.82, y1: 2.06 }, // Dining Hall Window (leaves 1.34m East wall bay North of window for AC, 2 B&W frames & pine console! st_a_04!)
-        { s0: 5.15, s1: 6.25, y0: 0.82, y1: 2.06 }, // Bedroom 1 Window (clears World Map!)
+        { s0: 1.82, s1: 3.06, y0: 0.82, y1: 2.06 }, // Dining Hall Window (leaves 1.15 m East bay N of window for AC, B&W frames & console!)
+        { s0: 4.82, s1: 5.92, y0: 0.82, y1: 2.06 }, // Bedroom 1 Window (proportional u=0.376, clears World Map!)
       ],
       material: mats.wallWhite,
       namePrefix: 'ExtWall_East',
     }));
     // Dining Hall window (white sill, chrome rod, dark top roller blind, sage curtains, golden Advent star & potted plant! hall_3, st_a_04!)
     const diningWin = createWindowAssembly({
-      x: HOUSE.xMax, z: 2.06, rotY: -Math.PI / 2, width: 1.24, height: 1.24, sillY: 0.82,
+      x: HOUSE.xMax, z: 2.44, rotY: -Math.PI / 2, width: 1.24, height: 1.24, sillY: 0.82,
       curtainMat: mats.curtainSage, viewMat: mats.viewEast,
       hasAdventStar: true, starColor: 0xffd275, hasRadiator: true, mats, name: 'Window_DiningHall',
     });
@@ -526,7 +536,7 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
     g.add(diningWin);
     // Bedroom 1 window (white sill, chrome rod, dusty-mauve curtains, silver 5-point Advent star & sill plant! b1_1 & b1_11!)
     const b1Win = createWindowAssembly({
-      x: HOUSE.xMax, z: 5.70, rotY: -Math.PI / 2, width: 1.10, height: 1.24, sillY: 0.82,
+      x: HOUSE.xMax, z: 5.37, rotY: -Math.PI / 2, width: 1.10, height: 1.24, sillY: 0.82,
       curtainMat: mats.curtainMauve, viewMat: mats.viewEast,
       hasAdventStar: true, starColor: 0xdce4ee, hasRadiator: true, mats, name: 'Window_Bedroom1',
     });
@@ -553,19 +563,19 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
     archGroup.add(g);
   }
 
-  // 2c. North Seam Wall (Z = -0.35): now an interior shared divider connecting straight into the North Wing!
+  // 2c. North Seam Wall (Z = +0.61): interior 12 cm shared divider connecting straight into the North Wing!
   {
     const g = new THREE.Group();
     g.name = 'MainWall_North_Divider';
     g.add(buildWallWithOpenings({
       axis: 'x',
-      fixedPos: HOUSE.zMin - extT / 2,
+      fixedPos: HOUSE.zMin - wT / 2,
       start: HOUSE.xMin - extT,
       end: HOUSE.xMax + extT,
       height: H,
-      thickness: extT,
+      thickness: wT,
       openings: [
-        { s0: 0.51, s1: 1.52, y0: 0, y1: H }, // Full-height open hallway passage into North Wing!
+        { s0: 0.02, s1: 1.13, y0: 0, y1: H }, // Exact 111 cm clear North Hallway passage into North Wing!
       ],
       material: mats.wallWhite,
       namePrefix: 'DividerWall_NorthSeam',
@@ -600,7 +610,7 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
     const partGroup = new THREE.Group();
     partGroup.name = 'MainFloor_Partitions';
 
-    // Central N-S Spine Wall (X = +0.45): Teen Bedroom door + Master Bedroom door
+    // Central N-S Spine Wall (X = -0.04): Teen Bedroom door + Master Bedroom door
     partGroup.add(buildWallWithOpenings({
       axis: 'z',
       fixedPos: HOUSE.spineX,
@@ -609,24 +619,24 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
       height: H,
       thickness: wT,
       openings: [
-        { s0: 2.65, s1: 3.47, y0: 0, y1: 2.04 }, // Teen Bedroom doorway
-        { s0: 4.72, s1: 5.54, y0: 0, y1: 2.04 }, // Master Bedroom doorway
+        { s0: 2.95, s1: 3.77, y0: 0, y1: 2.04 }, // Teen Bedroom doorway
+        { s0: 4.44, s1: 5.26, y0: 0, y1: 2.04 }, // Master Bedroom doorway
       ],
       material: mats.wallWhite,
       namePrefix: 'Partition_CentralSpine',
     }));
 
-    // West Wing Divider (Z = +3.65, X: -2.75 .. +0.45) between Teen Bedroom & Master Bedroom
+    // West Wing Divider (Z = +3.91, X: -4.58 .. -0.04) between Teen Bedroom & Master Bedroom
     const divW = makeMesh(new THREE.BoxGeometry(HOUSE.spineX - HOUSE.xMin, H, wT), mats.wallWhite, 'Partition_Teen_Master');
     divW.position.set((HOUSE.xMin + HOUSE.spineX) / 2, H / 2, HOUSE.divZ);
     partGroup.add(divW);
 
-    // Staircase South / Bedroom 1 North Wall (Z = +4.65, X: +1.45 .. +4.35)
+    // Staircase South / Bedroom 1 North Wall (Z = +4.14, X: +1.285 .. +4.28)
     const b1North = makeMesh(new THREE.BoxGeometry(HOUSE.xMax - HOUSE.b1WestX, H, wT), mats.wallWhite, 'Partition_Stair_B1');
     b1North.position.set((HOUSE.b1WestX + HOUSE.xMax) / 2, H / 2, HOUSE.stairZ1);
     partGroup.add(b1North);
 
-    // Bedroom 1 West Wall (X = +1.45, Z: +4.65 .. +7.35) with Bedroom 1 doorway
+    // Bedroom 1 West Wall (X = +1.285, Z: +4.14 .. +7.31) with Bedroom 1 doorway (120.5 cm clear South Hallway!)
     partGroup.add(buildWallWithOpenings({
       axis: 'z',
       fixedPos: HOUSE.b1WestX,
@@ -635,13 +645,14 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
       height: H,
       thickness: wT,
       openings: [
-        { s0: 4.72, s1: 5.54, y0: 0, y1: 2.04 }, // Bedroom 1 doorway (directly opposite Master Bedroom!)
+        { s0: 4.44, s1: 5.26, y0: 0, y1: 2.04 }, // Bedroom 1 doorway (directly opposite Master Bedroom!)
       ],
       material: mats.wallWhite,
       namePrefix: 'Partition_B1_West',
     }));
 
-    // Powder Room North Wall (Z = +5.75, X: +0.45 .. +1.45) with Powder Room doorway
+    // Powder Room North Wall (Z = +5.57, X: -0.04 .. +1.285) with Powder Room doorway
+    const powMidX = (HOUSE.spineX + HOUSE.b1WestX) / 2; // 0.6225
     partGroup.add(buildWallWithOpenings({
       axis: 'x',
       fixedPos: HOUSE.bathZ0,
@@ -650,60 +661,88 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
       height: H,
       thickness: wT,
       openings: [
-        { s0: 0.60, s1: 1.30, y0: 0, y1: 2.04 }, // Powder Room doorway
+        { s0: powMidX - 0.35, s1: powMidX + 0.35, y0: 0, y1: 2.04 }, // Powder Room doorway
       ],
       material: mats.wallWhite,
       namePrefix: 'Partition_Bath_North',
     }));
 
-    // Glossy white tile liners inside Powder Room walls (X: 0.52..1.38, Z: 5.82..7.34)
+    // Glossy white tile liners inside Powder Room walls (exact 118.0 cm clear interior between tile faces!)
     const bTileW = makeMesh(new THREE.PlaneGeometry(HOUSE.zMax - HOUSE.bathZ0 - 0.08, H), mats.wallBathTile, 'Bath_Tile_West');
     bTileW.rotation.y = Math.PI / 2;
-    bTileW.position.set(HOUSE.spineX + wT / 2 + 0.006, H / 2, (HOUSE.bathZ0 + HOUSE.zMax) / 2);
+    bTileW.position.set(HOUSE.spineX + wT / 2 + 0.0125, H / 2, (HOUSE.bathZ0 + HOUSE.zMax) / 2);
     partGroup.add(bTileW);
 
     const bTileE = makeMesh(new THREE.PlaneGeometry(HOUSE.zMax - HOUSE.bathZ0 - 0.08, H), mats.wallBathTile, 'Bath_Tile_East');
     bTileE.rotation.y = -Math.PI / 2;
-    bTileE.position.set(HOUSE.b1WestX - wT / 2 - 0.006, H / 2, (HOUSE.bathZ0 + HOUSE.zMax) / 2);
+    bTileE.position.set(HOUSE.b1WestX - wT / 2 - 0.0125, H / 2, (HOUSE.bathZ0 + HOUSE.zMax) / 2);
     partGroup.add(bTileE);
 
     // Master Bedroom warm butter-cream lower wall band on East partition wall (Y = 0..1.04, mb_12, mb_13, mb_16!)
-    const creamE = makeMesh(new THREE.BoxGeometry(0.012, 1.04, 1.80), mats.wallCream, 'Master_CreamBand_E');
-    creamE.position.set(HOUSE.spineX - wT / 2 - 0.006, 0.52, 6.44);
+    const creamELen = HOUSE.zMax - 5.26;
+    const creamE = makeMesh(new THREE.BoxGeometry(0.012, 1.04, creamELen), mats.wallCream, 'Master_CreamBand_E');
+    creamE.position.set(HOUSE.spineX - wT / 2 - 0.006, 0.52, (5.26 + HOUSE.zMax) / 2);
     partGroup.add(creamE);
 
-    // All 4 Swedish 3-Panel Interior Doors!
-    // Teen Bedroom door (hinged South Z=3.47, swings inward -X into Teen Bedroom!)
-    partGroup.add(createSwedishDoor({
-      x: HOUSE.spineX, z: 3.06, rotY: Math.PI / 2, width: 0.82, height: 2.04, wallT: wT,
+    // All 4 Swedish 3-Panel Interior Doors (interactive hinged pivots!)
+    const teenDoor = createSwedishDoor({
+      x: HOUSE.spineX, z: 3.36, rotY: Math.PI / 2, width: 0.82, height: 2.04, wallT: wT,
       openAngle: -1.36, hingeSide: -1, mats, name: 'Door_TeenBedroom',
-    }));
-    // Master Bedroom door (hinged North Z=4.72, swings inward -X into Master Bedroom!)
-    partGroup.add(createSwedishDoor({
-      x: HOUSE.spineX, z: 5.13, rotY: Math.PI / 2, width: 0.82, height: 2.04, wallT: wT,
+    });
+    partGroup.add(teenDoor);
+    doors.push({
+      id: 'Door_TeenBedroom', label: 'Dörr till Sovrum 2',
+      pivot: teenDoor.userData.doorPivot, type: 'hinge',
+      closedVal: 0, openVal: 1.36, isOpen: true, center: [HOUSE.spineX, 1.0, 3.36],
+    });
+
+    const masterDoor = createSwedishDoor({
+      x: HOUSE.spineX, z: 4.85, rotY: Math.PI / 2, width: 0.82, height: 2.04, wallT: wT,
       openAngle: -1.42, hingeSide: 1, mats, name: 'Door_MasterBedroom',
-    }));
-    // Bedroom 1 door (hinged North Z=4.72, swings inward +X cleanly clear of hanging blazer!)
-    partGroup.add(createSwedishDoor({
-      x: HOUSE.b1WestX, z: 5.13, rotY: -Math.PI / 2, width: 0.82, height: 2.04, wallT: wT,
+    });
+    partGroup.add(masterDoor);
+    doors.push({
+      id: 'Door_MasterBedroom', label: 'Dörr till Stora sovrummet',
+      pivot: masterDoor.userData.doorPivot, type: 'hinge',
+      closedVal: 0, openVal: -1.42, isOpen: true, center: [HOUSE.spineX, 1.0, 4.85],
+    });
+
+    const b1Door = createSwedishDoor({
+      x: HOUSE.b1WestX, z: 4.85, rotY: -Math.PI / 2, width: 0.82, height: 2.04, wallT: wT,
       openAngle: -1.22, hingeSide: -1, mats, name: 'Door_Bedroom1',
-    }));
-    // Powder Room door (hinged West, slightly ajar outward -Z into hall so it clears toilet!)
-    partGroup.add(createSwedishDoor({
-      x: 0.95, z: HOUSE.bathZ0, rotY: 0, width: 0.70, height: 2.04, wallT: wT,
+    });
+    partGroup.add(b1Door);
+    doors.push({
+      id: 'Door_Bedroom1', label: 'Dörr till Sovrum 1',
+      pivot: b1Door.userData.doorPivot, type: 'hinge',
+      closedVal: 0, openVal: 1.22, isOpen: true, center: [HOUSE.b1WestX, 1.0, 4.85],
+    });
+
+    const powDoor = createSwedishDoor({
+      x: powMidX, z: HOUSE.bathZ0, rotY: 0, width: 0.70, height: 2.04, wallT: wT,
       openAngle: -0.92, hingeSide: -1, mats, name: 'Door_PowderRoom',
-    }));
+    });
+    partGroup.add(powDoor);
+    doors.push({
+      id: 'Door_PowderRoom', label: 'Dörr till Lilla WC',
+      pivot: powDoor.userData.doorPivot, type: 'hinge',
+      closedVal: 0, openVal: 0.92, isOpen: true, center: [powMidX, 1.0, HOUSE.bathZ0],
+    });
 
     archGroup.add(partGroup);
   }
 
   // ==================== 3. MAIN CEILING / LOFT FLOOR SLAB WITH STAIRWELL CUTOUT ====================
+  const stairXTop = 0.61;  // Attic door sits at X_world = -0.15 + 0.25 = +0.10; landing X = +0.10..+0.61!
+  const stairXBot = 3.09;
+  const stairCutX0 = 0.60;
+  const stairCutX1 = 3.20;
   {
     const slabT = HOUSE.loftY - HOUSE.ceilH; // 0.26m joist floor slab
     const slabY = HOUSE.ceilH + slabT / 2;
 
     // Split ceiling slab cleanly into 4 rectangular panels surrounding the stairwell cutout:
-    // Cutout: X in [+0.75, +3.35], Z in [3.55, 4.65]
+    // Cutout: X in [0.60, 3.20], Z in [3.04, 4.14]
     function addSlab(x0, x1, z0, z1, name) {
       const m = makeMesh(new THREE.BoxGeometry(x1 - x0, slabT, z1 - z0), mats.ceilingWhite, name);
       m.position.set((x0 + x1) / 2, slabY, (z0 + z1) / 2);
@@ -711,29 +750,30 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
       ceilingGroup.add(m);
     }
 
-    // North section (full width, Z: -0.35 .. 3.55)
-    addSlab(HOUSE.xMin - extT, HOUSE.xMax + extT, HOUSE.zMin - extT, HOUSE.stairZ0, 'CeilingSlab_North');
-    // South section (full width, Z: 4.65 .. 7.35)
+    // North section (full width, Z: 0.55 .. 3.04)
+    addSlab(HOUSE.xMin - extT, HOUSE.xMax + extT, HOUSE.zMin - wT, HOUSE.stairZ0, 'CeilingSlab_North');
+    // South section (full width, Z: 4.14 .. 7.56)
     addSlab(HOUSE.xMin - extT, HOUSE.xMax + extT, HOUSE.stairZ1, HOUSE.zMax + extT, 'CeilingSlab_South');
-    // West of stairwell cutout (X: -2.75 .. +0.75, Z: 3.55 .. 4.65 — includes Attic top landing!)
-    addSlab(HOUSE.xMin - extT, 0.75, HOUSE.stairZ0, HOUSE.stairZ1, 'CeilingSlab_WestLanding');
-    // East of stairwell cutout (X: +3.35 .. +4.35, Z: 3.55 .. 4.65)
-    addSlab(3.35, HOUSE.xMax + extT, HOUSE.stairZ0, HOUSE.stairZ1, 'CeilingSlab_EastStrip');
+    // West of stairwell cutout (X: -4.83 .. +0.60, Z: 3.04 .. 4.14 — includes Attic top landing!)
+    addSlab(HOUSE.xMin - extT, stairCutX0, HOUSE.stairZ0, HOUSE.stairZ1, 'CeilingSlab_WestLanding');
+    // East of stairwell cutout (X: +3.20 .. +4.53, Z: 3.04 .. 4.14)
+    addSlab(stairCutX1, HOUSE.xMax + extT, HOUSE.stairZ0, HOUSE.stairZ1, 'CeilingSlab_EastStrip');
 
-    // Warm oak landing surface right outside Attic Bedroom door (X: +0.25 .. +0.75, Y = loftY)
+    // Warm oak landing surface right outside Attic Bedroom door (X: +0.10 .. +0.60, Y = loftY)
     const topLanding = makeMesh(
       new THREE.BoxGeometry(0.54, 0.02, HOUSE.stairZ1 - HOUSE.stairZ0),
       mats.floorOak,
       'Stair_Top_Landing'
     );
-    topLanding.position.set(0.50, HOUSE.loftY - 0.008, (HOUSE.stairZ0 + HOUSE.stairZ1) / 2);
+    topLanding.position.set(0.35, HOUSE.loftY - 0.008, (HOUSE.stairZ0 + HOUSE.stairZ1) / 2);
     stairGroup.add(topLanding);
 
     // Flush round ceiling lights on Main Floor ceiling (South Hall, North Hall, Powder Room)
+    const hallCX = (HOUSE.spineX + HOUSE.b1WestX) / 2;
     [
-      [0.95, 4.65, 0.15], // South Hallway dome light visible right through open-riser treads (hall_2 & hall_17!)
-      [0.95, 0.55, 0.14], // North Hallway ceiling dome light (near vacuum & 6 blue photos!)
-      [0.95, 6.50, 0.06], // Powder Room recessed downlight
+      [hallCX, HOUSE.stairZ1 + 0.05, 0.15], // South Hallway dome light visible right through open-riser treads!
+      [0.58, HOUSE.zMin + 0.45, 0.14],      // North Hallway ceiling dome light
+      [hallCX, (HOUSE.bathZ0 + HOUSE.zMax) / 2, 0.06], // Powder Room recessed downlight
     ].forEach(([lx, lz, lr], idx) => {
       const dome = makeMesh(new THREE.CylinderGeometry(lr, lr * 0.85, 0.055, 20), mats.lampGlow, `Ceiling_Light_${idx}`);
       dome.position.set(lx, HOUSE.ceilH - 0.028, lz);
@@ -741,10 +781,10 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
       ceilingGroup.add(dome);
     });
 
-    // Teen Bedroom Hanging Cream Cylindrical Fabric Drum Shade Ceiling Lamp (contact_0365 row 6 col 2!)
+    // Teen Bedroom Hanging Cream Cylindrical Fabric Drum Shade Ceiling Lamp
     const teenLamp = new THREE.Group();
     teenLamp.name = 'Teen_DrumCeilingLamp';
-    teenLamp.position.set(-1.75, HOUSE.ceilH, 1.82);
+    teenLamp.position.set((HOUSE.xMin + HOUSE.spineX) / 2, HOUSE.ceilH, (HOUSE.zMin + HOUSE.divZ) / 2);
     const tlCord = makeMesh(new THREE.CylinderGeometry(0.005, 0.005, 0.18, 8), mats.trimWhite, 'TeenLamp_Cord');
     tlCord.position.y = -0.09;
     teenLamp.add(tlCord);
@@ -757,10 +797,10 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
     teenLamp.add(tlBulb);
     ceilingGroup.add(teenLamp);
 
-    // Master Bedroom Wide Flush Frosted-Glass Plafond Dome with Bronze Center Finial + NE Attic Access Ceiling Hatch ("Vindslucka")! (mb_2, mb_3, mb_15!)
+    // Master Bedroom Wide Flush Frosted-Glass Plafond Dome + NE Attic Access Ceiling Hatch
     const mbLamp = new THREE.Group();
     mbLamp.name = 'Master_CeilingPlafond';
-    mbLamp.position.set(-1.68, HOUSE.ceilH, 5.65);
+    mbLamp.position.set((HOUSE.xMin + HOUSE.spineX) / 2, HOUSE.ceilH, (HOUSE.divZ + HOUSE.zMax) / 2);
     const mbGlass = makeMesh(new THREE.SphereGeometry(0.25, 24, 14, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), mats.lampGlow, 'MasterLamp_Dome');
     mbGlass.scale.set(1.0, 0.42, 1.0);
     mbLamp.add(mbGlass);
@@ -770,16 +810,16 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
     ceilingGroup.add(mbLamp);
 
     const atticHatch = makeMesh(new THREE.BoxGeometry(0.84, 0.02, 0.84), mats.trimWhite, 'Master_CeilingAtticHatch');
-    atticHatch.position.set(-0.46, HOUSE.ceilH - 0.01, 4.92);
+    atticHatch.position.set(HOUSE.spineX - 0.85, HOUSE.ceilH - 0.01, HOUSE.divZ + 1.05);
     ceilingGroup.add(atticHatch);
     const atticHatchIn = makeMesh(new THREE.BoxGeometry(0.74, 0.024, 0.74), mats.wallWhite, 'Master_CeilingAtticHatchPanel');
-    atticHatchIn.position.set(-0.46, HOUSE.ceilH - 0.01, 4.92);
+    atticHatchIn.position.set(HOUSE.spineX - 0.85, HOUSE.ceilH - 0.01, HOUSE.divZ + 1.05);
     ceilingGroup.add(atticHatchIn);
 
-    // Bedroom 1 Wide Saucer-Shaped Frosted Glass Pendant Bowl Lamp on Short Stem (b1_1 top center!)
+    // Bedroom 1 Wide Saucer-Shaped Frosted Glass Pendant Bowl Lamp
     const b1Lamp = new THREE.Group();
     b1Lamp.name = 'B1_SaucerCeilingLamp';
-    b1Lamp.position.set(2.90, HOUSE.ceilH, 6.00);
+    b1Lamp.position.set((HOUSE.b1WestX + HOUSE.xMax) / 2, HOUSE.ceilH, (HOUSE.stairZ1 + HOUSE.zMax) / 2);
     const b1Canopy = makeMesh(new THREE.CylinderGeometry(0.055, 0.06, 0.03, 14), mats.chrome, 'B1Lamp_Canopy');
     b1Canopy.position.y = -0.015;
     b1Lamp.add(b1Canopy);
@@ -796,18 +836,17 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
     ceilingGroup.add(b1Lamp);
   }
 
-  // ==================== 4. OPEN-RISER STAIRCASE & STAIRWELL (MAIN FLOOR <-> ATTIC LOFT! Verified vs hall_1, hall_2, hall_13!) ====================
+  // ==================== 4. OPEN-RISER STAIRCASE & STAIRWELL (MAIN FLOOR <-> ATTIC LOFT!) ====================
   {
-    const xTop = 0.76;
-    const xBot = 3.24;
+    const xTop = stairXTop;
+    const xBot = stairXBot;
     const numSteps = 13;
-    const stairW = HOUSE.stairZ1 - HOUSE.stairZ0 - 0.12; // ~0.98m tread width
-    const zMid = (HOUSE.stairZ0 + HOUSE.stairZ1) / 2;    // 4.10m
-    const rise = HOUSE.loftY / numSteps;                 // ~0.206m
-    const run = (xBot - xTop) / (numSteps - 1);          // ~0.207m
+    const stairW = HOUSE.stairZ1 - HOUSE.stairZ0 - 0.12;
+    const zMid = (HOUSE.stairZ0 + HOUSE.stairZ1) / 2;
+    const rise = HOUSE.loftY / numSteps;
+    const run = (xBot - xTop) / (numSteps - 1);
     const stairCarpetMat = new THREE.MeshStandardMaterial({ name: 'Stair_BeigeCarpetPad', color: 0xc2b098, roughness: 0.94 });
 
-    // 13 open-riser painted-white treads with inset pale-taupe non-slip carpet tread mats! (hall_1.jpg & hall_2.jpg!)
     for (let i = 0; i < numSteps; i++) {
       const tx = xTop + i * run;
       const ty = HOUSE.loftY - (i + 1) * rise;
@@ -815,14 +854,12 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
       tread.position.set(tx + 0.05, ty + 0.021, zMid);
       stairGroup.add(tread);
 
-      // Warm beige/taupe carpet tread pad inset cleanly on top of each open-riser step (hall_1.jpg!)
       const pad = makeMesh(new THREE.BoxGeometry(0.20, 0.009, stairW - 0.08), stairCarpetMat, `Stair_CarpetPad_${i}`);
       pad.position.set(tx + 0.045, ty + 0.045, zMid);
       pad.castShadow = false;
       stairGroup.add(pad);
     }
 
-    // Two white diagonal stair stringers (North & South edges of treads)
     const diagLen = Math.hypot(xBot - xTop + 0.25, HOUSE.loftY);
     const stairAngle = Math.atan2(HOUSE.loftY, xBot - xTop);
     [HOUSE.stairZ0 + 0.04, HOUSE.stairZ1 - 0.04].forEach((sz, si) => {
@@ -832,15 +869,13 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
       stairGroup.add(stringer);
     });
 
-    // Iconic Swedish Mid-Century Full-Height Vertical White "Spalje" Slats (upper/mid run -> ceiling fascia!) + Lower Handrail (hall_1, hall_2, hall_13!)
-    const railSplitX = 2.46;
+    const railSplitX = xTop + 1.70;
     const railX1 = xBot + 0.14;
     const stepYAt = (sx) => Math.max(0, HOUSE.loftY * (1 - (sx - xTop) / (xBot - xTop)));
     const railYAt = (sx) => stepYAt(sx) + 0.90;
 
-    // 8 wide flat vertical white wooden screen slats running from North stringer ALL THE WAY UP to the ceiling slab (X: 0.98..2.46)!
     for (let k = 0; k < 8; k++) {
-      const sx = 0.98 + k * ((railSplitX - 0.98) / 7);
+      const sx = xTop + 0.22 + k * ((railSplitX - (xTop + 0.22)) / 7);
       const yBotS = Math.max(0.08, stepYAt(sx) - 0.04);
       const yTopS = HOUSE.ceilH + 0.04;
       const slatH = yTopS - yBotS;
@@ -849,7 +884,6 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
       stairGroup.add(slat);
     }
 
-    // Lower angled white handrail (from last full-height spalje post down to bottom newel post at X = 3.38) + 4 lower vertical slats
     const rY0 = railYAt(railSplitX);
     const rY1 = railYAt(railX1);
     const railLen = Math.hypot(railX1 - railSplitX, rY0 - rY1);
@@ -868,57 +902,54 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
       stairGroup.add(slat);
     }
 
-    // Bottom newel post terminating cleanly at the bottom end of the handrail
     const newelH = rY1 + 0.025;
     const newel = makeMesh(new THREE.BoxGeometry(0.072, newelH, 0.072), mats.trimWhite, 'Stair_NewelPost');
     newel.position.set(railX1, newelH / 2, HOUSE.stairZ0 + 0.04);
     stairGroup.add(newel);
 
-    // Crisp white ceiling cutout rim fascia along North edge of stairwell opening (hall_2 right foreground!)
-    const rimFascia = makeMesh(new THREE.BoxGeometry(2.62, 0.28, 0.032), mats.trimWhite, 'Stairwell_NorthCutoutFascia');
-    rimFascia.position.set(2.05, HOUSE.ceilH + 0.13, HOUSE.stairZ0 + 0.015);
+    const rimFascia = makeMesh(new THREE.BoxGeometry(stairCutX1 - stairCutX0 + 0.02, 0.28, 0.032), mats.trimWhite, 'Stairwell_NorthCutoutFascia');
+    rimFascia.position.set((stairCutX0 + stairCutX1) / 2, HOUSE.ceilH + 0.13, HOUSE.stairZ0 + 0.015);
     ceilingGroup.add(rimFascia);
 
-    // Upper Stairwell South Wall & Sloped Soffit enclosing upper stairs seamlessly to Attic Bedroom!
+    // Upper Stairwell South Wall & Sloped Soffit enclosing upper stairs seamlessly to Attic Bedroom (shifted X=-0.15!)
     const upperStairWalls = new THREE.Group();
     upperStairWalls.name = 'Upper_Stairwell_Enclosure';
 
-    // South stairwell wall rising above Main Floor ceiling along Z = 4.65 (X: +0.25 .. +3.35)
+    const uX0 = 0.10; // Attic door wall world X = -0.15 + 0.25
+    const uX1 = stairCutX1;
+    const uTopH = HOUSE.loftY + 2.04;
     const swShape = new THREE.Shape();
-    swShape.moveTo(0.25, HOUSE.ceilH);
-    swShape.lineTo(3.35, HOUSE.ceilH);
-    swShape.lineTo(3.35, HOUSE.ceilH + 0.28);
-    swShape.lineTo(0.25, HOUSE.loftY + 2.13);
+    swShape.moveTo(uX0, HOUSE.ceilH);
+    swShape.lineTo(uX1, HOUSE.ceilH);
+    swShape.lineTo(uX1, HOUSE.ceilH + 0.28);
+    swShape.lineTo(uX0, uTopH);
     swShape.closePath();
     const swGeo = new THREE.ExtrudeGeometry(swShape, { depth: 0.14, bevelEnabled: false });
     const swMesh = makeMesh(swGeo, mats.wallWhite, 'Stairwell_UpperSouthWall');
     swMesh.position.z = HOUSE.stairZ1;
     upperStairWalls.add(swMesh);
 
-    // North stairwell wall segment directly outside Attic door (X: +1.40 .. +3.35 above ceiling)
     const nwShape = new THREE.Shape();
-    nwShape.moveTo(1.40, HOUSE.ceilH);
-    nwShape.lineTo(3.35, HOUSE.ceilH);
-    nwShape.lineTo(3.35, HOUSE.ceilH + 0.28);
-    nwShape.lineTo(1.40, HOUSE.loftY + 1.25);
+    nwShape.moveTo(1.28, HOUSE.ceilH);
+    nwShape.lineTo(uX1, HOUSE.ceilH);
+    nwShape.lineTo(uX1, HOUSE.ceilH + 0.28);
+    nwShape.lineTo(1.28, HOUSE.loftY + 1.25);
     nwShape.closePath();
     const nwGeo = new THREE.ExtrudeGeometry(nwShape, { depth: 0.10, bevelEnabled: false });
     const nwMesh = makeMesh(nwGeo, mats.wallWhite, 'Stairwell_UpperNorthWall');
     nwMesh.position.z = HOUSE.stairZ0 - 0.10;
     upperStairWalls.add(nwMesh);
 
-    // Sloped white ceiling soffit over stairs
-    const soffitLen = Math.hypot(3.12, (HOUSE.loftY + 2.13) - (HOUSE.ceilH + 0.28));
-    const soffitAng = Math.atan2((HOUSE.loftY + 2.13) - (HOUSE.ceilH + 0.28), 3.12);
+    const soffitLen = Math.hypot(uX1 - uX0, uTopH - (HOUSE.ceilH + 0.28));
+    const soffitAng = Math.atan2(uTopH - (HOUSE.ceilH + 0.28), uX1 - uX0);
     const soffit = makeMesh(new THREE.BoxGeometry(soffitLen, 0.14, HOUSE.stairZ1 - HOUSE.stairZ0 + 0.24), mats.wallWhite, 'Stairwell_SlopedCeiling');
-    soffit.position.set(1.80, ((HOUSE.loftY + 2.13) + (HOUSE.ceilH + 0.28)) / 2 + 0.06, zMid);
+    soffit.position.set((uX0 + uX1) / 2, (uTopH + (HOUSE.ceilH + 0.28)) / 2 + 0.06, zMid);
     soffit.rotation.z = -soffitAng;
     upperStairWalls.add(soffit);
 
-    // Round wooden-framed frosted wall lamp mounted on North wall right outside Attic door (part1a 00:03, 00:05, 00:16)
     const stairSconce = new THREE.Group();
     stairSconce.name = 'Stairwell_WoodRim_Lamp';
-    stairSconce.position.set(0.74, HOUSE.loftY + 1.38, HOUSE.stairZ0 + 0.03);
+    stairSconce.position.set(0.59, HOUSE.loftY + 1.36, HOUSE.stairZ0 + 0.03);
     const rim = makeMesh(new THREE.CylinderGeometry(0.14, 0.14, 0.045, 22), mats.oakWarm, 'Sconce_WoodRim');
     rim.rotation.x = Math.PI / 2;
     stairSconce.add(rim);
@@ -931,8 +962,26 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
     ceilingGroup.add(upperStairWalls);
   }
 
+  // Helper: capture room-local exterior-wall decor so both furniture & wall decor remap identically!
+  const NEW_HOUSE = HOUSE;
+  const _ceilDelta = NEW_HOUSE.ceilH - OLD_HOUSE.ceilH;
+  function makeWallProxy(tag) {
+    const p = {
+      north: new THREE.Group(), east: new THREE.Group(),
+      south: new THREE.Group(), west: new THREE.Group(),
+    };
+    p.north.name = `${tag}_ExtN`; wallsExterior.north.add(p.north);
+    p.east.name = `${tag}_ExtE`; wallsExterior.east.add(p.east);
+    p.south.name = `${tag}_ExtS`; wallsExterior.south.add(p.south);
+    p.west.name = `${tag}_ExtW`; wallsExterior.west.add(p.west);
+    return p;
+  }
+
   // ==================== 5. ROOM 1: DINING & PUZZLE HALL (EAST NORTH WING! Verified vs hall_1..18.jpg!) ====================
   {
+    const wallsExterior = makeWallProxy('Dining');
+    const HOUSE = OLD_HOUSE;
+    const H = OLD_HOUSE.ceilH;
     const dining = new THREE.Group();
     dining.name = 'Room_Dining_Puzzle_Hall';
     const maroonMat = new THREE.MeshStandardMaterial({ color: 0x5c1f2b, roughness: 0.88 });
@@ -1657,11 +1706,17 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
     underStair.add(smCube);
 
     dining.add(underStair);
+    const oldBox = { x0: 0.51, x1: 4.35, z0: 0.10, z1: 4.59 };
+    const newBox = { x0: NEW_HOUSE.spineX + wT / 2, x1: NEW_HOUSE.xMax, z0: NEW_HOUSE.zMin, z1: NEW_HOUSE.stairZ1 - wT / 2 };
+    [dining, wallsExterior.north, wallsExterior.east].forEach((gr) => remapRoomGroup(gr, oldBox, newBox, { ceilHDelta: _ceilDelta }));
     furnGroup.add(dining);
   }
 
   // ==================== 6. ROOM 2: BEDROOM 1 — TV, WORLD MAP, GUITAR CASE & BINDER WALL (SE CORNER! Verified vs b1_1..14!) ====================
   {
+    const wallsExterior = makeWallProxy('Bed1');
+    const HOUSE = OLD_HOUSE;
+    const H = OLD_HOUSE.ceilH;
     const b1 = new THREE.Group();
     b1.name = 'Room_Bedroom1_TV_Binders';
     // Bounds: X in [1.45, 4.35], Z in [4.65, 7.35]
@@ -1731,16 +1786,17 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
     b1.add(b1Rug);
 
     // --- 6b. EAST & SOUTH WALL ART + CHROME GOOSENECK READING SCONCE + PHOTO LEDGE (b1_1, b1_2, b1_8, b1_11!) ---
-    // Framed World Map Art on East wall (double matte silver-grey/dark frame — cleanly clear of mauve curtain & gooseneck sconce!)
+    // Framed World Map Art on East wall (grouped so frame, inner mat & canvas move as one locked unit!)
+    const worldMapGrp = new THREE.Group();
+    worldMapGrp.name = 'B1_WorldMap_Group';
     const mapFrame = makeMesh(new THREE.BoxGeometry(0.024, 0.56, 0.68), mats.chrome, 'B1_WorldMap_Frame');
     mapFrame.position.set(HOUSE.xMax - 0.015, 1.40, 6.82);
-    wallsExterior.east.add(mapFrame);
     const mapInnerF = makeMesh(new THREE.BoxGeometry(0.014, 0.50, 0.62), mats.darkMetal, 'B1_WorldMap_InnerFrame');
     mapInnerF.position.set(HOUSE.xMax - 0.022, 1.40, 6.82);
-    wallsExterior.east.add(mapInnerF);
     const mapArt = makeMesh(new THREE.BoxGeometry(0.006, 0.46, 0.58), mats.worldMap, 'B1_WorldMap_Art');
     mapArt.position.set(HOUSE.xMax - 0.030, 1.40, 6.82);
-    wallsExterior.east.add(mapArt);
+    worldMapGrp.add(mapFrame, mapInnerF, mapArt);
+    wallsExterior.east.add(worldMapGrp);
 
     // Curved Chrome Gooseneck Wall Reading Lamp with Circular Plate & Warm Bare Globe Bulb! (b1_2 & b1_8!)
     const sconcePlate = makeMesh(new THREE.CylinderGeometry(0.038, 0.038, 0.018, 14), mats.chrome, 'B1_SconcePlate');
@@ -1999,11 +2055,17 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
     binders.add(topNorthRed);
 
     b1.add(binders);
+    const oldBox = { x0: 1.51, x1: 4.35, z0: 4.71, z1: 7.35 };
+    const newBox = { x0: NEW_HOUSE.b1WestX + wT / 2, x1: NEW_HOUSE.xMax, z0: NEW_HOUSE.stairZ1 + wT / 2, z1: NEW_HOUSE.zMax };
+    [b1, wallsExterior.east, wallsExterior.south].forEach((gr) => remapRoomGroup(gr, oldBox, newBox, { ceilHDelta: _ceilDelta }));
     furnGroup.add(b1);
   }
 
   // ==================== 7. ROOM 3: TILED POWDER ROOM / HALF-BATH (SOUTH HALLWAY) ====================
   {
+    const wallsExterior = makeWallProxy('Powder');
+    const HOUSE = OLD_HOUSE;
+    const H = OLD_HOUSE.ceilH;
     const bath = new THREE.Group();
     bath.name = 'Room_PowderRoom_HalfBath';
     // Bounds: X in [0.45, 1.45], Z in [5.75, 7.35]
@@ -2079,11 +2141,17 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
     knob.position.set(1.22, 1.06, HOUSE.zMax - 0.055);
     wallsExterior.south.add(knob);
 
+    const oldBox = { x0: 0.51, x1: 1.39, z0: 5.81, z1: 7.35 };
+    const newBox = { x0: NEW_HOUSE.spineX + wT / 2 + 0.0125, x1: NEW_HOUSE.b1WestX - wT / 2 - 0.0125, z0: NEW_HOUSE.bathZ0 + wT / 2, z1: NEW_HOUSE.zMax };
+    [bath, wallsExterior.south].forEach((gr) => remapRoomGroup(gr, oldBox, newBox, { ceilHDelta: _ceilDelta }));
     furnGroup.add(bath);
   }
 
-  // ==================== 8. ROOM 4: MASTER BEDROOM — 4.20 x 3.70 m (SW CORNER! Verified vs mb_1..16!) ====================
+  // ==================== 8. ROOM 4: MASTER BEDROOM (SW CORNER! Verified vs mb_1..16!) ====================
   {
+    const wallsExterior = makeWallProxy('Master');
+    const HOUSE = OLD_HOUSE;
+    const H = OLD_HOUSE.ceilH;
     const master = new THREE.Group();
     master.name = 'Room_MasterBedroom';
     // Bounds: X in [-3.75, +0.45] (4.20m wide!), Z in [3.65, 7.35] (3.70m deep!)
@@ -2451,11 +2519,17 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
     nwChair.add(sweater);
     master.add(nwChair);
 
+    const oldBox = { x0: -3.75, x1: 0.39, z0: 3.71, z1: 7.35 };
+    const newBox = { x0: NEW_HOUSE.xMin, x1: NEW_HOUSE.spineX - wT / 2, z0: NEW_HOUSE.divZ + wT / 2, z1: NEW_HOUSE.zMax };
+    [master, wallsExterior.south, wallsExterior.west].forEach((gr) => remapRoomGroup(gr, oldBox, newBox, { ceilHDelta: _ceilDelta }));
     furnGroup.add(master);
   }
 
-  // ==================== 9. ROOM 5: TEEN / DESK BEDROOM — 4.20 x 3.55 m (Verified vs teen_1..10 & mb_11!) ====================
+  // ==================== 9. ROOM 5: TEEN / DESK BEDROOM (Verified vs teen_1..10 & mb_11!) ====================
   {
+    const wallsExterior = makeWallProxy('Teen');
+    const HOUSE = OLD_HOUSE;
+    const H = OLD_HOUSE.ceilH;
     const teen = new THREE.Group();
     teen.name = 'Room_Teen_DeskBedroom';
     // Bounds: X in [-3.75, +0.45] (4.20m wide!), Z in [+0.10, +3.65] (3.55m deep!)
@@ -2744,6 +2818,9 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
     }
     teen.add(paxG);
 
+    const oldBox = { x0: -3.75, x1: 0.39, z0: 0.10, z1: 3.59 };
+    const newBox = { x0: NEW_HOUSE.xMin, x1: NEW_HOUSE.spineX - wT / 2, z0: NEW_HOUSE.zMin, z1: NEW_HOUSE.divZ - wT / 2 };
+    [teen, wallsExterior.north, wallsExterior.west].forEach((gr) => remapRoomGroup(gr, oldBox, newBox, { ceilHDelta: _ceilDelta }));
     furnGroup.add(teen);
   }
 
@@ -2754,32 +2831,32 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
     lg.name = 'MainFloor_Lights';
 
     const diningLight = new THREE.PointLight(0xfff1d6, 2.8, 7.5, 1.4);
-    diningLight.position.set(2.85, 1.92, 1.95);
+    diningLight.position.set((HOUSE.spineX + HOUSE.xMax) / 2, 1.92, (HOUSE.zMin + HOUSE.stairZ0) / 2);
     lg.add(diningLight);
     lights.dining = diningLight;
 
     const hallLight = new THREE.PointLight(0xfff2dc, 2.0, 6.0, 1.5);
-    hallLight.position.set(1.05, 2.20, 3.60);
+    hallLight.position.set((HOUSE.spineX + HOUSE.b1WestX) / 2, 2.20, HOUSE.stairZ0 + 0.55);
     lg.add(hallLight);
     lights.hall = hallLight;
 
     const b1Light = new THREE.PointLight(0xffebc8, 2.4, 6.0, 1.5);
-    b1Light.position.set(2.90, 2.10, 6.05);
+    b1Light.position.set((HOUSE.b1WestX + HOUSE.xMax) / 2, 2.10, (HOUSE.stairZ1 + HOUSE.zMax) / 2);
     lg.add(b1Light);
     lights.bedroom1 = b1Light;
 
     const bathLight = new THREE.PointLight(0xfff5e4, 1.6, 3.6, 1.6);
-    bathLight.position.set(0.95, 2.18, 6.55);
+    bathLight.position.set((HOUSE.spineX + HOUSE.b1WestX) / 2, 2.18, (HOUSE.bathZ0 + HOUSE.zMax) / 2);
     lg.add(bathLight);
     lights.bath = bathLight;
 
     const masterLight = new THREE.PointLight(0xfff0d4, 2.6, 6.8, 1.4);
-    masterLight.position.set(-1.15, 2.15, 5.55);
+    masterLight.position.set((HOUSE.xMin + HOUSE.spineX) / 2, 2.15, (HOUSE.divZ + HOUSE.zMax) / 2);
     lg.add(masterLight);
     lights.master = masterLight;
 
     const teenLight = new THREE.PointLight(0xf6f6ff, 2.6, 6.8, 1.4);
-    teenLight.position.set(-1.15, 2.15, 1.80);
+    teenLight.position.set((HOUSE.xMin + HOUSE.spineX) / 2, 2.15, (HOUSE.zMin + HOUSE.divZ) / 2);
     lg.add(teenLight);
     lights.teen = teenLight;
 
@@ -2796,6 +2873,7 @@ export function buildMainFloorScene({ includeLights = true } = {}) {
       wallsExterior,
       ceilingGroup,
       clutterItems,
+      doors,
     },
     lights,
   };
