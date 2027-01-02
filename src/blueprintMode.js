@@ -569,10 +569,72 @@ export function createBlueprintAndMeasureSystem({
       color: #fff;
     }
 
-    .bp-canvas-wrap { position: relative; flex: 1; overflow: hidden; }
-    #blueprint-canvas { width: 100%; height: 100%; display: block; cursor: grab; }
+    .bp-canvas-wrap {
+      position: relative;
+      flex: 1;
+      overflow: hidden;
+      touch-action: none;
+      -webkit-user-select: none;
+    }
+    #blueprint-canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+      touch-action: none;
+    }
     #blueprint-canvas.measuring { cursor: crosshair; }
     #blueprint-canvas.dragging { cursor: grabbing; }
+
+    .bp-zoom-controls {
+      position: absolute;
+      right: 12px;
+      top: 112px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      z-index: 3;
+    }
+    .bp-zoom-btn {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      border: 1px solid rgba(148, 163, 184, 0.34);
+      background: rgba(9, 20, 38, 0.88);
+      color: #e0f2fe;
+      font-size: 20px;
+      font-weight: 700;
+      line-height: 1;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.32);
+      touch-action: manipulation;
+    }
+    .bp-zoom-btn:hover, .bp-zoom-btn:active {
+      background: rgba(56, 189, 248, 0.28);
+      border-color: #38bdf8;
+    }
+    #blueprint-overlay.paper .bp-zoom-btn {
+      background: rgba(255, 255, 255, 0.92);
+      border-color: rgba(15, 23, 42, 0.22);
+      color: #0f172a;
+    }
+    #blueprint-overlay.paper .bp-zoom-btn:hover,
+    #blueprint-overlay.paper .bp-zoom-btn:active {
+      background: #e2e8f0;
+      border-color: #0f172a;
+    }
+
+    @media (max-width: 640px) {
+      .bp-topbar { padding: 6px 8px; gap: 5px; }
+      .bp-brand { font-size: 11.5px; margin-right: 4px; }
+      .bp-btn { padding: 6px 8px; font-size: 11px; }
+      .bp-footer { left: 8px; right: 8px; bottom: 8px; font-size: 10px; padding: 5px 8px; }
+      .bp-measure-readout { right: 8px; left: 8px; bottom: 62px; max-width: none; font-size: 11px; }
+    }
 
     .bp-footer {
       position: absolute;
@@ -681,6 +743,10 @@ export function createBlueprintAndMeasureSystem({
     </div>
     <div class="bp-canvas-wrap">
       <canvas id="blueprint-canvas"></canvas>
+      <div class="bp-zoom-controls" aria-label="Zoomkontroller">
+        <button class="bp-zoom-btn" id="bp-btn-zoom-in" type="button" title="Zooma in">+</button>
+        <button class="bp-zoom-btn" id="bp-btn-zoom-out" type="button" title="Zooma ut">−</button>
+      </div>
       <div class="bp-footer" id="bp-footer"></div>
       <div class="bp-measure-readout" id="bp-measure-readout"></div>
     </div>
@@ -706,6 +772,8 @@ export function createBlueprintAndMeasureSystem({
   const btnDims = overlay.querySelector('#bp-btn-dims');
   const btnTheme = overlay.querySelector('#bp-btn-theme');
   const btnFit = overlay.querySelector('#bp-btn-fit');
+  const btnZoomIn = overlay.querySelector('#bp-btn-zoom-in');
+  const btnZoomOut = overlay.querySelector('#bp-btn-zoom-out');
   const btnBpMeasure = overlay.querySelector('#bp-btn-measure');
   const btnBpClear = overlay.querySelector('#bp-btn-clear');
   const btnBpExit = overlay.querySelector('#bp-btn-exit');
@@ -791,9 +859,20 @@ export function createBlueprintAndMeasureSystem({
     const b = plans[activeTab].bounds;
     const spanX = b.x1 - b.x0;
     const spanZ = b.z1 - b.z0;
+    const padX = Math.min(70, rect.width * 0.12);
+    const padY = Math.min(90, rect.height * 0.14);
     view.camX = (b.x0 + b.x1) / 2;
     view.camZ = (b.z0 + b.z1) / 2;
-    view.scale = Math.min((rect.width - 70) / spanX, (rect.height - 90) / spanZ);
+    view.scale = Math.max(5, Math.min(360, Math.min((rect.width - padX) / spanX, (rect.height - padY) / spanZ)));
+  }
+
+  function zoomAroundScreenPoint(sx, sy, factor) {
+    const before = screenToWorld(sx, sy);
+    view.scale = Math.max(5, Math.min(360, view.scale * factor));
+    const after = screenToWorld(sx, sy);
+    view.camX += before.x - after.x;
+    view.camZ += before.z - after.z;
+    renderBlueprint();
   }
 
   function worldToScreen(wx, wz) {
@@ -1625,6 +1704,14 @@ export function createBlueprintAndMeasureSystem({
     renderBlueprint();
   });
   btnFit.addEventListener('click', () => { fitActivePlan(); renderBlueprint(); });
+  btnZoomIn.addEventListener('click', () => {
+    const rect = canvas.getBoundingClientRect();
+    zoomAroundScreenPoint(rect.width / 2, rect.height / 2, 1.32);
+  });
+  btnZoomOut.addEventListener('click', () => {
+    const rect = canvas.getBoundingClientRect();
+    zoomAroundScreenPoint(rect.width / 2, rect.height / 2, 1 / 1.32);
+  });
   btnBpMeasure.addEventListener('click', () => setMeasureMode(!measureActive));
   btnBpClear.addEventListener('click', () => {
     bpMeasures[activeTab] = [];
@@ -1639,13 +1726,43 @@ export function createBlueprintAndMeasureSystem({
   bar3d.querySelector('#m3d-btn-clear').addEventListener('click', clear3DMeasures);
   bar3d.querySelector('#m3d-btn-done').addEventListener('click', () => setMeasureMode(false));
 
-  // Blueprint 2D Pointer / Wheel / Double-Click Handlers
+  // Blueprint 2D Pointer / Multi-Touch Pinch-Zoom / Wheel / Double-Click Handlers
   let bpDownPos = null;
+  const activePointers = new Map(); // pointerId -> { x, y } in canvas CSS px
+  let pinchState = null;            // { dist, midX, midY }
+  let pinchJustEnded = false;
+
+  function getTwoPointerMetrics() {
+    const pts = Array.from(activePointers.values());
+    if (pts.length < 2) return null;
+    const [a, b] = pts;
+    return {
+      dist: Math.max(10, Math.hypot(b.x - a.x, b.y - a.y)),
+      midX: (a.x + b.x) / 2,
+      midY: (a.y + b.y) / 2,
+    };
+  }
+
   canvas.addEventListener('pointerdown', (e) => {
     const rect = canvas.getBoundingClientRect();
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
-    bpDownPos = { x: sx, y: sy, button: e.button };
+    activePointers.set(e.pointerId, { x: sx, y: sy });
+    try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
+
+    // Two-finger pinch-to-zoom + simultaneous two-finger pan (works in both normal & measure modes!)
+    if (activePointers.size === 2) {
+      isPanning = false;
+      bpDownPos = null;
+      pinchJustEnded = true;
+      canvas.classList.remove('dragging');
+      pinchState = getTwoPointerMetrics();
+      return;
+    }
+
+    if (activePointers.size > 2) return;
+
+    bpDownPos = { x: sx, y: sy, button: e.button, pointerId: e.pointerId };
     // Right-drag, middle-drag, or left-drag when NOT measuring pans cleanly
     if (e.button === 1 || e.button === 2 || (e.button === 0 && !measureActive)) {
       isPanning = true;
@@ -1655,11 +1772,37 @@ export function createBlueprintAndMeasureSystem({
   });
 
   canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+  // Prevent mobile browsers (especially iOS Safari) from hijacking pinch-zoom or rubber-band scroll
+  canvas.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+  ['gesturestart', 'gesturechange', 'gestureend'].forEach((evt) => {
+    canvas.addEventListener(evt, (e) => e.preventDefault(), { passive: false });
+  });
 
   canvas.addEventListener('pointermove', (e) => {
     const rect = canvas.getBoundingClientRect();
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
+
+    if (activePointers.has(e.pointerId)) {
+      activePointers.set(e.pointerId, { x: sx, y: sy });
+    }
+
+    // Active 2-finger pinch-to-zoom & pan
+    if (activePointers.size >= 2) {
+      const m = getTwoPointerMetrics();
+      if (m && pinchState) {
+        const beforeWorld = screenToWorld(pinchState.midX, pinchState.midY);
+        const factor = m.dist / pinchState.dist;
+        view.scale = Math.max(5, Math.min(360, view.scale * factor));
+        // Keep the exact world point that was under the previous midpoint anchored under the new midpoint!
+        view.camX = beforeWorld.x - (m.midX - rect.width / 2) / view.scale;
+        view.camZ = beforeWorld.z - (m.midY - rect.height / 2) / view.scale;
+        pinchState = m;
+        renderBlueprint();
+      }
+      return;
+    }
+
     if (isPanning) {
       view.camX = panStart.camX - (sx - panStart.x) / view.scale;
       view.camZ = panStart.camZ - (sy - panStart.y) / view.scale;
@@ -1677,16 +1820,44 @@ export function createBlueprintAndMeasureSystem({
     renderBlueprint();
   });
 
-  window.addEventListener('pointerup', (e) => {
-    if (isPanning) {
-      isPanning = false;
-      canvas.classList.remove('dragging');
+  function handleBlueprintPointerEnd(e) {
+    const wasTracked = activePointers.delete(e.pointerId);
+    if (wasTracked) {
+      try { if (canvas.hasPointerCapture(e.pointerId)) canvas.releasePointerCapture(e.pointerId); } catch (_) {}
     }
-    if (!bpActive || !measureActive || !bpDownPos || e.target !== canvas || e.button !== 0) return;
+
+    // Transitioning from 2 fingers -> 1 finger: seamlessly re-anchor pan without jumping
+    if (activePointers.size === 1 && pinchState) {
+      pinchState = null;
+      if (!measureActive) {
+        const remaining = Array.from(activePointers.values())[0];
+        isPanning = true;
+        canvas.classList.add('dragging');
+        panStart = { x: remaining.x, y: remaining.y, camX: view.camX, camZ: view.camZ };
+      }
+      return;
+    }
+
+    if (activePointers.size === 0) {
+      pinchState = null;
+      if (isPanning) {
+        isPanning = false;
+        canvas.classList.remove('dragging');
+      }
+      if (pinchJustEnded) {
+        pinchJustEnded = false;
+        bpDownPos = null;
+        return;
+      }
+    }
+
+    if (!bpActive || !measureActive || !bpDownPos || bpDownPos.pointerId !== e.pointerId || e.button !== 0) return;
     const rect = canvas.getBoundingClientRect();
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
-    if (Math.hypot(sx - bpDownPos.x, sy - bpDownPos.y) > 5) return;
+    const moved = Math.hypot(sx - bpDownPos.x, sy - bpDownPos.y);
+    bpDownPos = null;
+    if (moved > 8) return;
 
     const w = screenToWorld(sx, sy);
     const snap = snapBlueprintPoint(w.x, w.z);
@@ -1704,7 +1875,10 @@ export function createBlueprintAndMeasureSystem({
     }
     updateBlueprintReadout();
     renderBlueprint();
-  });
+  }
+
+  window.addEventListener('pointerup', handleBlueprintPointerEnd);
+  window.addEventListener('pointercancel', handleBlueprintPointerEnd);
 
   canvas.addEventListener('dblclick', (e) => {
     if (!bpActive || measureActive) return;
@@ -1722,13 +1896,8 @@ export function createBlueprintAndMeasureSystem({
     const rect = canvas.getBoundingClientRect();
     const sx = e.clientX - rect.left;
     const sy = e.clientY - rect.top;
-    const before = screenToWorld(sx, sy);
     const factor = e.deltaY < 0 ? 1.15 : 1 / 1.15;
-    view.scale = Math.max(10, Math.min(280, view.scale * factor));
-    const after = screenToWorld(sx, sy);
-    view.camX += before.x - after.x;
-    view.camZ += before.z - after.z;
-    renderBlueprint();
+    zoomAroundScreenPoint(sx, sy, factor);
   }, { passive: false });
 
   // 3D Canvas Pointer Handlers for 3D Measure Tool
@@ -1851,6 +2020,9 @@ export function createBlueprintAndMeasureSystem({
         activeTab,
         showDetailedDims,
         paperTheme,
+        scale: +view.scale.toFixed(2),
+        camX: +view.camX.toFixed(2),
+        camZ: +view.camZ.toFixed(2),
         bpMeasureCount: bpMeasures[activeTab].length,
         bpMeasures: bpMeasures[activeTab].map((m) => ({ dist: +m.dist.toFixed(3), dx: +m.dx.toFixed(3), dz: +m.dz.toFixed(3) })),
         m3dCount: m3dPinned.length,
